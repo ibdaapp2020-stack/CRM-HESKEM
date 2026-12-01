@@ -5,7 +5,8 @@ import { requireStaff } from "@/lib/auth";
 import { passInstagramThread, sendInstagramMessage } from "@/features/inbox/instagram/send";
 import { recordAssignment } from "@/features/inbox/meta/ingest";
 import { canSendFreeForm } from "@/features/inbox/meta/window";
-import { getWhatsAppConfig, getWhatsAppProvider } from "@/features/inbox/whatsapp";
+import { getWhatsAppProvider } from "@/features/inbox/whatsapp";
+import { greenConfigured } from "@/features/inbox/whatsapp/green-api";
 import {
   addActivity,
   addInternalNote,
@@ -36,7 +37,7 @@ function revalidateInbox(leadId?: string | null) {
 
 async function assertSendable(conversation: { channel?: string; customerWindowExpiresAt?: string | Date | null }, templateName: string) {
   const channel = channelOf(conversation.channel);
-  if (channel === "inbox") return;
+  if (channel === "inbox" || (channel === "whatsapp" && greenConfigured())) return;
   if (canSendFreeForm(conversation.customerWindowExpiresAt)) return;
   if (channel === "whatsapp" && templateName) return;
   throw new Error(
@@ -127,19 +128,18 @@ async function deliver(
     const sent = await sendInstagramMessage({ recipientId, body });
     return sent.externalId;
   }
-  if (channel === "whatsapp") {
-    const config = await getWhatsAppConfig();
-    if (config.provider !== "cloud" || !config.token || !config.phoneNumberId) {
-      throw new Error("WhatsApp Cloud API לא מחובר");
-    }
-    const provider = await getWhatsAppProvider();
+  const provider = await getWhatsAppProvider();
+  if (provider.channel === "green" || provider.channel === "cloud_api") {
+    const toPhone = String(conversation.lead?.phone || conversation.phone || conversation.externalUserId || "");
+    if (!toPhone) throw new Error("לשיחה אין מספר טלפון");
     const sent = await provider.send({
-      toPhone: String(conversation.lead?.phone || conversation.phone || conversation.externalUserId || ""),
+      toPhone,
       body,
       templateName: templateName || undefined,
     });
     return sent.externalId;
   }
+  if (channel === "whatsapp") throw new Error("WhatsApp לא מחובר");
   return `inbox-${Date.now()}`;
 }
 

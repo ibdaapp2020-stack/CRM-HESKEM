@@ -1,4 +1,4 @@
-export type WhatsAppChannel = "inbox" | "cloud_api";
+export type WhatsAppChannel = "inbox" | "cloud_api" | "green";
 
 export type WhatsAppConfig = {
   provider: string;
@@ -17,6 +17,8 @@ export type OutboundMessage = {
   templateLanguage?: string;
   mediaId?: string;
   mediaType?: "image" | "audio" | "video" | "document";
+  fileUrl?: string;
+  fileName?: string;
 };
 
 export type CampaignReferral = {

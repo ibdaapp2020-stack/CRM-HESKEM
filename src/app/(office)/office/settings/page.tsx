@@ -1,4 +1,6 @@
+import { GreenTestForm } from "@/features/inbox/components/green-test-form";
 import { WhatsAppAccountCard } from "@/features/inbox/components/whatsapp-account-card";
+import { greenConnectionState, stateLabel } from "@/features/inbox/whatsapp/green-api";
 import { Badge, Button, Card, Field, Input } from "@/components/ui";
 import {
   saveWhatsAppSettingsAction,
@@ -13,11 +15,12 @@ import { getWhatsAppLastError } from "@/services/database";
 
 export default async function SettingsPage() {
   const { t } = await getT();
-  const [cfg, account, errorRow, instagram] = await Promise.all([
+  const [cfg, account, errorRow, instagram, green] = await Promise.all([
     currentWhatsAppSettings(),
     getStoredWhatsAppAccount(),
     getWhatsAppLastError(),
     currentInstagramSettings(),
+    greenConnectionState(),
   ]);
   const appUrl =
     process.env.NEXT_PUBLIC_APP_URL ||
@@ -99,7 +102,26 @@ export default async function SettingsPage() {
         </form>
       </Card>
       <WhatsAppAccountCard account={account} error={errorRow?.value} />
+      <Card className="space-y-3 p-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="font-medium">GREEN API</h2>
+          <Badge tone={green.state === "authorized" ? "green" : green.state === "missing" || green.state === "error" ? "rose" : "amber"}>
+            {stateLabel(green.state)}
+          </Badge>
+        </div>
+        <p className="text-sm text-muted">
+          הודעת בדיקה אחת. המספר והתוכן מוזנים כאן, והשליחה יוצאת מהשרת. אין שליחה לרשימה.
+        </p>
+        <GreenTestForm />
+      </Card>
 
+      {account.provider === "green" ? (
+        <Card className="p-6 text-sm text-muted">
+          WhatsApp יוצא דרך GREEN API. פרטי החיבור נקראים מהשרת, ואין צורך להזין Access Token או Phone Number ID.
+          שליחה אוטומטית מטריגרים נשארת כבויה עד שמגדירים WHATSAPP_TRIGGERS=yes, כדי שלא יישלחו הודעות בלי הפעלה מפורשת.
+        </Card>
+      ) : (
+      <>
       <Card className="space-y-3 p-6 text-sm">
         <h2 className="font-medium">{t("whatsappMetaSteps")}</h2>
         <ol className="list-decimal space-y-2 ps-5 text-muted">
@@ -164,6 +186,8 @@ export default async function SettingsPage() {
           <Button type="submit">{t("save")}</Button>
         </form>
       </Card>
+      </>
+      )}
     </div>
   );
 }

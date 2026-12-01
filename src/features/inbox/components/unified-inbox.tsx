@@ -16,6 +16,7 @@ import {
 } from "@/features/inbox/actions";
 import { canSendFreeForm } from "@/features/inbox/meta/window";
 import { CampaignBadge } from "@/components/shared/campaign-badge";
+import { NewWhatsAppMessage } from "@/features/inbox/components/new-whatsapp-message";
 import { Button, Input, Textarea } from "@/components/ui";
 import { formatDateTime } from "@/lib/utils";
 
@@ -71,6 +72,8 @@ export function UnifiedInbox({
   staff,
   assignments,
   initialId,
+  leads = [],
+  greenActive = false,
 }: {
   conversations: Row[];
   templates: Row[];
@@ -80,6 +83,8 @@ export function UnifiedInbox({
   staff: Row[];
   assignments: Row[];
   initialId?: string;
+  leads?: { id: string; name: string; phone: string; optIn: boolean }[];
+  greenActive?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -116,7 +121,8 @@ export function UnifiedInbox({
     (conversation) => lead?.id && (conversation.lead as Row | null)?.id === lead.id && conversation.id !== selected?.id,
   );
   const channel = channelOf(selected?.channel);
-  const windowOpen = channel === "inbox" || canSendFreeForm(selected?.customerWindowExpiresAt as string | null);
+  const windowOpen =
+    greenActive || channel === "inbox" || canSendFreeForm(selected?.customerWindowExpiresAt as string | null);
 
   function openConversation(id: string) {
     setSelectedId(id);
@@ -141,6 +147,7 @@ export function UnifiedInbox({
       <div className="grid min-h-[75vh] lg:grid-cols-[300px_minmax(0,1fr)_300px]">
         <aside className={`${pane === "list" ? "flex" : "hidden"} min-h-0 flex-col border-l border-line lg:flex`}>
           <div className="space-y-2 border-b border-line p-3">
+            {greenActive && <NewWhatsAppMessage leads={leads} />}
             <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="חיפוש שם, טלפון או משתמש" />
             <div className="flex flex-wrap gap-1">
               {FILTERS.map((item) => (
@@ -269,7 +276,7 @@ export function UnifiedInbox({
                     </button>
                   ))}
                 </div>
-                {!windowOpen && channel === "whatsapp" && (
+                {!greenActive && !windowOpen && channel === "whatsapp" && (
                   <Input name="metaTemplate" placeholder="שם תבנית מאושרת ב-Meta" />
                 )}
                 <Textarea name="body" rows={3} placeholder={windowOpen ? "כתבו הודעה ללקוח" : "מחוץ לחלון המענה"} />

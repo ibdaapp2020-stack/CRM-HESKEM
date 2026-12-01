@@ -18,6 +18,7 @@ import { probeInstagramConnection } from "@/features/inbox/instagram/probe";
 import { classifyGraphFailure } from "@/features/inbox/meta/parse";
 import { getWhatsAppConfig } from "@/features/inbox/whatsapp";
 import { refreshWhatsAppAccountFromMeta } from "@/features/inbox/whatsapp/account";
+import { greenConfigured } from "@/features/inbox/whatsapp/green-api";
 
 export async function saveWhatsAppSettingsAction(formData: FormData) {
   const staff = await requireStaff();
@@ -63,7 +64,16 @@ export async function saveWhatsAppSettingsAction(formData: FormData) {
 export async function refreshWhatsAppAccountAction() {
   await requireStaff();
   try {
-    await refreshWhatsAppAccountFromMeta();
+    if (greenConfigured()) {
+      const { ensureGreenWebhook, greenAccountProfile } = await import("@/features/inbox/whatsapp/green-api");
+      await ensureGreenWebhook();
+      const profile = await greenAccountProfile();
+      if (profile.state !== "authorized") {
+        throw new Error(profile.detail || "GREEN API לא מחובר");
+      }
+    } else {
+      await refreshWhatsAppAccountFromMeta();
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : "שגיאה בחיבור Meta";
     await upsertSetting("whatsapp_last_error", message);

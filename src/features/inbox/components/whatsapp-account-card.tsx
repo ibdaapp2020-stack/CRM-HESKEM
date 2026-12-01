@@ -40,9 +40,15 @@ export function WhatsAppAccountCard({
             </Badge>
           </div>
           {account.connected ? (
-            <div className="space-y-1 text-sm">
+            <div className="flex items-start gap-3 text-sm">
+              {account.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={account.avatarUrl} alt="" className="h-12 w-12 rounded-full object-cover" />
+              ) : null}
+              <div className="space-y-1">
               <div className="text-lg font-semibold">{title}</div>
               {phone && <div className="text-cyan-2">{phone}</div>}
+              {account.provider === "green" && <div className="text-xs text-muted">GREEN API</div>}
               <div className="flex flex-wrap gap-2 pt-1">
                 {account.quality && <Badge tone="slate">איכות: {account.quality}</Badge>}
                 {account.phoneStatus && <Badge tone="slate">{account.phoneStatus}</Badge>}
@@ -55,21 +61,27 @@ export function WhatsAppAccountCard({
               {account.webhookStatus && account.webhookStatus !== "ok" && (
                 <p className="text-xs text-amber-200">{account.webhookStatus}</p>
               )}
+              </div>
             </div>
           ) : (
             <p className="text-sm text-muted">
-              {account.credentialsSaved
-                ? "הפרטים שמורים בשרת, אבל Meta עדיין לא אישרה את החיבור."
-                : "שמרו Access Token ו-Phone Number ID, ואז הריצו בדיקת חיבור."}
+              {account.provider === "green"
+                ? "פרטי GREEN API שמורים בשרת. לחצו על בדיקת חיבור כדי לרענן את הסטטוס."
+                : account.credentialsSaved
+                  ? "הפרטים שמורים בשרת, אבל Meta עדיין לא אישרה את החיבור."
+                  : "שמרו Access Token ו-Phone Number ID, ואז הריצו בדיקת חיבור."}
             </p>
           )}
           {error ? <p className="mt-2 text-xs text-rose-300">{error}</p> : null}
         </div>
         <div className="flex gap-2">
           {account.credentialsSaved && (
-            <form action={refreshWhatsAppAccountAction}>
-              <Button type="submit" variant="outline">
-                רענן
+            <form action={refreshWhatsAppAccountAction} className="flex gap-2">
+              <Button type="submit" variant="outline" name="intent" value="check">
+                בדיקת חיבור
+              </Button>
+              <Button type="submit" variant="ghost" name="intent" value="refresh">
+                רענן סטטוס
               </Button>
             </form>
           )}

@@ -2,10 +2,12 @@ import { InboxLive } from "@/features/inbox/components/inbox-live";
 import { UnifiedInbox } from "@/features/inbox/components/unified-inbox";
 import { WhatsAppAccountCard } from "@/features/inbox/components/whatsapp-account-card";
 import { getStoredWhatsAppAccount } from "@/features/inbox/whatsapp/account";
+import { greenConfigured } from "@/features/inbox/whatsapp/green-api";
 import {
   listConversationAssignments,
   listDocuments,
   listInternalNotes,
+  listLeads,
   listProjects,
   listStaffUsers,
 } from "@/services/firestore/crm";
@@ -17,7 +19,7 @@ export default async function InboxPage({
   searchParams: Promise<{ c?: string }>;
 }) {
   const { c } = await searchParams;
-  const [[conversations, templates], account, errorRow, notes, documents, projects, staff, assignments] = await Promise.all([
+  const [[conversations, templates], account, errorRow, notes, documents, projects, staff, assignments, leadRows] = await Promise.all([
     listInbox(),
     getStoredWhatsAppAccount(),
     getWhatsAppLastError(),
@@ -26,7 +28,14 @@ export default async function InboxPage({
     listProjects(),
     listStaffUsers(),
     listConversationAssignments(),
+    listLeads(),
   ]);
+  const leads = leadRows.map((lead) => ({
+    id: String(lead.id),
+    name: String(lead.fullName || ""),
+    phone: String(lead.phone || ""),
+    optIn: String(lead.tags || "").includes("whatsapp_opt_in"),
+  }));
 
   return (
     <div className="space-y-4">
@@ -45,6 +54,8 @@ export default async function InboxPage({
         staff={staff}
         assignments={assignments}
         initialId={c}
+        leads={leads}
+        greenActive={greenConfigured()}
       />
     </div>
   );

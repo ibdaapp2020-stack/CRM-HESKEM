@@ -1,4 +1,5 @@
 import { getSetting, listSettings, upsertSetting } from "@/services/firestore/crm";
+import { greenAccountProfile, greenConfigured, greenWebhookUrl } from "./green-api";
 import { getWhatsAppConfig } from "./index";
 import type { WhatsAppConfig } from "./types";
 
@@ -18,9 +19,28 @@ export type WhatsAppAccount = {
   wabaId: string;
   phoneStatus: string;
   webhookStatus: string;
+  avatarUrl?: string;
 };
 
 export async function getStoredWhatsAppAccount(): Promise<WhatsAppAccount> {
+  if (greenConfigured()) {
+    const profile = await greenAccountProfile();
+    const connected = profile.state === "authorized";
+    return {
+      connected,
+      connectionState: connected ? "connected" : profile.state === "missing" ? "disconnected" : "error",
+      credentialsSaved: true,
+      provider: "green",
+      phoneNumberId: "",
+      displayPhone: profile.phone,
+      displayName: profile.name || "WhatsApp",
+      quality: "",
+      wabaId: "",
+      phoneStatus: profile.detail,
+      webhookStatus: profile.webhookUrl === greenWebhookUrl() ? "ok" : profile.webhookUrl || "",
+      avatarUrl: profile.avatar,
+    };
+  }
   const config = await getWhatsAppConfig();
   const rows = await listSettings([
     "whatsapp_display_phone",

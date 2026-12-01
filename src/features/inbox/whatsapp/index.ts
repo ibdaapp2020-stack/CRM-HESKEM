@@ -1,5 +1,6 @@
 import { listSettings } from "@/services/firestore/crm";
 import { cloudProvider } from "./cloud-provider";
+import { greenConfigured, greenProvider } from "./green-api";
 import { inboxProvider } from "./inbox-provider";
 import type { WhatsAppConfig, WhatsAppProvider } from "./types";
 
@@ -31,6 +32,7 @@ export async function getWhatsAppConfig(): Promise<WhatsAppConfig> {
 
 export async function getWhatsAppProvider(): Promise<WhatsAppProvider> {
   const config = await getWhatsAppConfig();
+  if (greenConfigured()) return greenProvider;
   if (config.provider === "cloud" && config.token && config.phoneNumberId) {
     return cloudProvider(config);
   }
