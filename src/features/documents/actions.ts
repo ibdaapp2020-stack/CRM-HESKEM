@@ -46,6 +46,21 @@ function parseLines(raw: FormDataEntryValue | null): LinePayload[] {
   }
 }
 
+async function materializeBuiltin(type: string) {
+  const source = DEFAULT_DOCUMENT_TEMPLATES.find((item) => item.type === type);
+  if (!source) throw new Error("תבנית מערכת לא נמצאה");
+  return createDocumentTemplate({
+    type: source.type,
+    name: source.name,
+    title: source.title,
+    intro: source.intro,
+    body: source.body,
+    footer: source.footer,
+    isDefault: true,
+    lineItemsJson: "[]",
+  });
+}
+
 async function templateOf(type: string, industry?: string | null) {
   const existing = await findDocumentTemplate(type, industry);
   if (existing) return existing;
@@ -417,7 +432,9 @@ export async function sendTemplateDirectAction(formData: FormData) {
   const locale = isLocale(localeRaw) ? localeRaw : "he";
   if (!fullName || !phone) throw new Error("שם וטלפון הם חובה");
 
-  const tpl = await getDocumentTemplate(templateId);
+  const tpl = templateId.startsWith("builtin:")
+    ? await materializeBuiltin(templateId.slice("builtin:".length))
+    : await getDocumentTemplate(templateId);
   if (!tpl) throw new Error("תבנית לא נמצאה");
 
   const editedTitle = String(formData.get("title") || "").trim();
@@ -474,7 +491,7 @@ export async function sendTemplateDirectAction(formData: FormData) {
   }
 
   const link = `${appUrl()}/sign/${doc.signToken}`;
-  await sendSignLinkMessage({
+  const channel = await sendSignLinkMessage({
     leadId: lead.id,
     staffId: staff.id,
     phone: lead.phone,
@@ -482,6 +499,7 @@ export async function sendTemplateDirectAction(formData: FormData) {
     link,
     conversationId: lead.conversation?.id,
   });
+  await updateDocument(String(doc.id), { deliveryChannel: channel });
   await addActivity({
     leadId: String(lead.id),
     actorId: staff.id,

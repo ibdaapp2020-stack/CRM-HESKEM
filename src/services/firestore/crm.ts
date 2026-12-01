@@ -531,6 +531,42 @@ export async function updateDocumentTemplate(id: string, data: Row) {
   return { id, ...next };
 }
 
+export async function deleteDocumentTemplate(id: string) {
+  const current = await getDocumentTemplate(id);
+  if (!current) throw new Error("תבנית לא נמצאה");
+  await requireStore().doc(`documentTemplates/${id}`).delete();
+}
+
+export async function saveMessageTemplate(data: Row) {
+  const key = String(data.key || nanoid(10));
+  const current = await getMessageTemplateByKey(key);
+  const row = clean({
+    key,
+    title: data.title || data.name || current?.title || key,
+    body: data.body === undefined ? current?.body ?? "" : data.body,
+    category: data.category || current?.category || "whatsapp",
+    sourceFileName: data.sourceFileName ?? current?.sourceFileName ?? null,
+    sourceDataUrl: data.sourceDataUrl ?? current?.sourceDataUrl ?? null,
+    updatedAt: new Date(),
+    createdAt: current?.createdAt ?? new Date(),
+  });
+  await setDoc(`messageTemplates/${key}`, row, true);
+  return { id: key, ...row };
+}
+
+export async function deleteMessageTemplate(key: string) {
+  const current = await getMessageTemplateByKey(key);
+  if (!current) throw new Error("תבנית לא נמצאה");
+  await requireStore().doc(`messageTemplates/${key}`).delete();
+}
+
+export async function listTemplateDeliveries() {
+  return (await col("messages"))
+    .filter((item) => item.direction === "outbound" && item.templateKey)
+    .sort(byDate("createdAt"))
+    .slice(0, 40);
+}
+
 async function signatureImage(path: string) {
   try {
     const [bytes] = await getAdminStorage().bucket().file(path).download();

@@ -56,8 +56,8 @@ export function TemplateWorkspace({
   }
 
   const previewLead = {
-    fullName: fullName || "שם הלקוח",
-    phone: phone || "050-0000000",
+    fullName: fullName || "—",
+    phone: phone || "—",
     email: null,
     company: null,
   };

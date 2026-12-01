@@ -95,6 +95,7 @@ export async function sendWhatsAppBatchAction(formData: FormData) {
         fileUrl,
         fileName,
         clientRequestId: requestId ? `${requestId}:${recipient.phone}` : "",
+        templateKey: String(formData.get("templateKey") || ""),
       });
       sent += 1;
     } catch (error) {
@@ -154,6 +155,7 @@ async function deliverOne(input: {
   fileUrl: string;
   fileName: string;
   clientRequestId: string;
+  templateKey: string;
 }) {
   const phone = toInternationalPhone(input.phone);
   const history = await rememberOutbound({
@@ -161,6 +163,7 @@ async function deliverOne(input: {
     body: input.body,
     fileUrl: input.fileUrl,
     clientRequestId: input.clientRequestId,
+    templateKey: input.templateKey,
     authorId: input.staffId,
   });
   if (history.duplicate) return;
@@ -189,6 +192,7 @@ async function rememberOutbound(input: {
   body: string;
   fileUrl: string;
   clientRequestId: string;
+  templateKey?: string;
   authorId: string;
 }) {
   try {
@@ -206,6 +210,7 @@ async function rememberOutbound(input: {
       messageType: input.fileUrl ? "document" : "text",
       authorId: input.authorId,
       clientRequestId: input.clientRequestId || null,
+      templateKey: input.templateKey || null,
       status: "pending",
     });
     const duplicate = message.status === "sent" || message.status === "delivered" || message.status === "read";

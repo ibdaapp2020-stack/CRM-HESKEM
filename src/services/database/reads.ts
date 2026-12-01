@@ -15,6 +15,7 @@ import {
   listDocumentsForLead,
   listLeads,
   listMessageTemplates,
+  listTemplateDeliveries,
   listProjects,
   searchLeads,
 } from "@/services/firestore/crm";
@@ -51,6 +52,14 @@ export function getPortalDocument(id: string) {
 
 export function listTemplates() {
   return listDocumentTemplates();
+}
+
+export function listMessageTemplateRows() {
+  return listMessageTemplates();
+}
+
+export function listTemplateDeliveryRows() {
+  return listTemplateDeliveries();
 }
 
 export async function listSentDocuments() {
