@@ -118,7 +118,7 @@ export default async function SettingsPage() {
       {account.provider === "green" ? (
         <Card className="p-6 text-sm text-muted">
           WhatsApp יוצא דרך GREEN API. פרטי החיבור נקראים מהשרת, ואין צורך להזין Access Token או Phone Number ID.
-          שליחה אוטומטית מטריגרים נשארת כבויה עד שמגדירים WHATSAPP_TRIGGERS=yes, כדי שלא יישלחו הודעות בלי הפעלה מפורשת.
+          שליחה אוטומטית מטריגרים לא חוברה, כדי שעדכון המערכת לא ישלח הודעות לכל הלקוחות.
         </Card>
       ) : (
       <>
