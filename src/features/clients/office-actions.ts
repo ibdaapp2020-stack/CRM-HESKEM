@@ -74,13 +74,17 @@ export async function refreshWhatsAppAccountAction() {
     } else {
       await refreshWhatsAppAccountFromMeta();
     }
+    await upsertSetting("whatsapp_last_error", "").catch(() => undefined);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "שגיאה בחיבור Meta";
-    await upsertSetting("whatsapp_last_error", message);
-    await upsertSetting(
-      "whatsapp_connection_state",
-      message.includes("חסר") ? "disconnected" : classifyGraphFailure(message),
-    );
+    const message = error instanceof Error ? error.message : "שגיאה בחיבור WhatsApp";
+    const databaseError = message.includes("Firebase Admin");
+    await upsertSetting("whatsapp_last_error", databaseError ? "" : message).catch(() => undefined);
+    if (!databaseError) {
+      await upsertSetting(
+        "whatsapp_connection_state",
+        message.includes("חסר") ? "disconnected" : classifyGraphFailure(message),
+      ).catch(() => undefined);
+    }
   }
   revalidatePath("/office");
   revalidatePath("/office/settings");

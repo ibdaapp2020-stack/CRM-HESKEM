@@ -40,6 +40,16 @@ export async function whatsAppHealthAction() {
     detail: isAdminConfigured() ? "Firebase Admin מוגדר" : "כתובת חשבון השירות אינה אמיתית, ולכן יומן ההודעות לא נשמר",
   });
   try {
+    await getSetting("whatsapp_last_webhook");
+    checks.push({ name: "קריאת Firestore", state: "ok", detail: "קריאה מהמסד הצליחה" });
+  } catch (error) {
+    checks.push({
+      name: "קריאת Firestore",
+      state: "bad",
+      detail: error instanceof Error ? error.message.slice(0, 180) : "הקריאה נכשלה",
+    });
+  }
+  try {
     const health = await connectionHealth();
     checks.push({
       name: "חיבור לספק",
