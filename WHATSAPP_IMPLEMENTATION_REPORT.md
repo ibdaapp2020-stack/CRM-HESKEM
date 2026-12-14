@@ -39,7 +39,7 @@
 - `npx eslint` על קבצי המודול עבר אחרי תיקון אזהרה אחת.
 - `npm run build` עבר.
 - בדיקה חיה מול GREEN API, בלי שליחת הודעה: `getStateInstance` החזיר `authorized`, `getSettings` תואם ל-`https://crm-heskem.vercel.app/api/green/webhook`, ודגלי incoming, outgoing, outgoing message, outgoing API ו-state הם `yes`. ארבע הספרות האחרונות של המספר המחובר הן 1655. יש תמונת פרופיל. אין `webhookUrlToken` בצד GREEN.
-- `GET https://crm-heskem.vercel.app/api/green/webhook` החזיר 404 לפני הפריסה הזו. הנתיב קיים בקוד מאז `8d2c7c0`, ולכן הפריסה החיה אינה מגישה את הנתיב כרגע.
+- לפני הפריסה `GET https://crm-heskem.vercel.app/api/green/webhook` החזיר 404. אחרי הדחיפה ל-`master` אותו GET החזיר 405, כלומר הנתיב קיים ומקבל רק POST. לא נשלח גוף Webhook לשרת החי.
 
 ## סטטוס מערכות
 
@@ -49,13 +49,14 @@
 | שליחת הודעה חיה | BLOCKED BY EXTERNAL ACCESS |
 | קבלת הודעות | IMPLEMENTED BUT NOT LIVE VERIFIED |
 | Webhook בקוד | IMPLEMENTED BUT NOT LIVE VERIFIED |
-| Webhook באתר החי לפני פריסה | NOT COMPLETED |
+| נתיב Webhook באתר החי אחרי הפריסה | COMPLETED AND VERIFIED |
 | תזמון | IMPLEMENTED BUT NOT LIVE VERIFIED |
 | אוטומציות | IMPLEMENTED BUT NOT LIVE VERIFIED |
-| Production | BLOCKED BY EXTERNAL ACCESS |
+| קוד Production ב-master | COMPLETED AND VERIFIED |
+| משתני GREEN API ב-Vercel | BLOCKED BY EXTERNAL ACCESS |
 
 שליחה חיה לא בוצעה כי לא אושר נמען בדיקה למשימה הזו.  
-Production חסום משני צדדים: מכונה זו לא מקושרת לפרויקט Vercel של IBDA, ולכן אי אפשר לאמת ש-`GREEN_API_URL`, `GREEN_API_MEDIA_URL`, `GREEN_API_INSTANCE_ID` ו-`GREEN_API_TOKEN` קיימים ב-Production. בנוסף `FIREBASE_CLIENT_EMAIL` המקומי הוא כתובת לדוגמה, אז יומן, תורים ו-Webhook לא יישמרו עד שחשבון השירות האמיתי יוחלף. `CRON_SECRET` אינו מוגדר.
+הקוד נדחף ל-`master` בקומיט `e3458a301a8befa529a353e799d3507b30e05b5e`, והאתר החי כבר מגיש את נתיב ה-Webhook. מכונה זו לא מקושרת לפרויקט Vercel של IBDA, ולכן אי אפשר לאמת ש-`GREEN_API_URL`, `GREEN_API_MEDIA_URL`, `GREEN_API_INSTANCE_ID` ו-`GREEN_API_TOKEN` קיימים ב-Production. בלי המשתנים האלה האתר החי לא ישלח. בנוסף `FIREBASE_CLIENT_EMAIL` המקומי הוא כתובת לדוגמה, אז יומן, תורים ושמירת Webhook לא יעבדו עד שחשבון השירות האמיתי יוחלף. `CRON_SECRET` אינו מוגדר.
 
 ## דרישות
 
@@ -85,7 +86,7 @@ Production חסום משני צדדים: מכונה זו לא מקושרת לפ�
 | 22 תור ב-Firestore ומניעת שליחה כפולה כשהיומן זמין | IMPLEMENTED BUT NOT LIVE VERIFIED |
 | 23 בדיקות אוטומטיות בלי שליחה ללקוחות | COMPLETED AND VERIFIED |
 | 24 TypeScript, בדיקות ו-build | COMPLETED AND VERIFIED |
-| 25 פריסת Production | BLOCKED BY EXTERNAL ACCESS |
+| 25 פריסת הקוד ל-master | COMPLETED AND VERIFIED |
 | 26 המשך עבודה בלי לעצור אחרי שלב אחד | COMPLETED AND VERIFIED |
 | 27 דוח זה | COMPLETED AND VERIFIED |
 
