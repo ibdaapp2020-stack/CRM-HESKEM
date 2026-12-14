@@ -38,11 +38,9 @@ export default async function LeadDetailPage({
           </div>
         </div>
         <div className="flex gap-2">
-          {lead.conversation && (
-            <Link href={`/office/inbox?c=${lead.conversation.id}`}>
-              <Button variant="outline">מענה במרכז ההודעות</Button>
-            </Link>
-          )}
+          <Link href={lead.conversation ? `/office/inbox?c=${lead.conversation.id}` : `/office/inbox?phone=${encodeURIComponent(String(lead.phone || ""))}`}>
+            <Button variant="outline">WhatsApp</Button>
+          </Link>
           <Link href="/office/leads">
             <Button variant="ghost">{t("backToLeads")}</Button>
           </Link>

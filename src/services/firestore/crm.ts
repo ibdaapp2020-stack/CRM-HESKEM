@@ -827,6 +827,26 @@ export async function upsertSetting(key: string, value: string) {
   return { key, value };
 }
 
+export async function createScheduledMessage(data: Row) {
+  const id = nanoid();
+  const row = clean({ status: "scheduled", createdAt: new Date(), ...data });
+  await setDoc(`scheduledMessages/${id}`, row);
+  return { id, ...row };
+}
+
+export async function listScheduledMessages() {
+  return (await col("scheduledMessages")).sort(byDate("createdAt"));
+}
+
+export async function updateScheduledMessage(id: string, data: Row) {
+  const current = await getDoc(`scheduledMessages/${id}`);
+  if (!current) throw new Error("הודעה מתוזמנת לא נמצאה");
+  const next = { ...current, ...clean(data) };
+  delete next.id;
+  await setDoc(`scheduledMessages/${id}`, next);
+  return { id, ...next };
+}
+
 export async function createQuestion(data: Row) {
   const id = nanoid();
   const lead = await getLead(String(data.leadId));

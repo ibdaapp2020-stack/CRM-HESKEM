@@ -19,6 +19,7 @@ export type OutboundMessage = {
   mediaType?: "image" | "audio" | "video" | "document";
   fileUrl?: string;
   fileName?: string;
+  quotedMessageId?: string;
 };
 
 export type CampaignReferral = {

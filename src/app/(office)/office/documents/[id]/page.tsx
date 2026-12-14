@@ -45,6 +45,11 @@ export default async function OfficeDocumentPage({
           <a href={signUrl} target="_blank" rel="noreferrer">
             <Button variant="outline">קישור חתימה</Button>
           </a>
+          {doc.lead.phone && (
+            <Link href={`/office/inbox?phone=${encodeURIComponent(String(doc.lead.phone))}`}>
+              <Button variant="outline">WhatsApp</Button>
+            </Link>
+          )}
         </div>
       </div>
       <DocumentView doc={doc} />

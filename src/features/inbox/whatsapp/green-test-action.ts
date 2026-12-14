@@ -77,6 +77,9 @@ export async function sendWhatsAppBatchAction(formData: FormData) {
   const fileUrl = String(formData.get("fileUrl") || "").trim();
   const fileName = String(formData.get("fileName") || "").trim();
   const requestId = String(formData.get("clientRequestId") || "").trim();
+  if (mode === "optin" && String(formData.get("confirm") || "") !== "yes") {
+    throw new Error("הקמפיין לא נשלח. חסר אישור.");
+  }
   if (!body && !fileUrl) throw new Error("אין תוכן להודעה");
   if (fileUrl && !fileUrl.startsWith("https://")) throw new Error("קובץ נשלח רק מכתובת https");
 
@@ -85,10 +88,11 @@ export async function sendWhatsAppBatchAction(formData: FormData) {
   if (recipients.length > 30) throw new Error("אפשר לשלוח עד 30 נמענים בכל פעם, לפי מגבלת הקצב של GREEN API");
 
   let sent = 0;
+  const ids: string[] = [];
   const errors: string[] = [];
   for (const recipient of recipients) {
     try {
-      await deliverOne({
+      const externalId = await deliverOne({
         staffId: staff.id,
         phone: recipient.phone,
         body: body || fileName || "קובץ",
@@ -97,7 +101,10 @@ export async function sendWhatsAppBatchAction(formData: FormData) {
         clientRequestId: requestId ? `${requestId}:${recipient.phone}` : "",
         templateKey: String(formData.get("templateKey") || ""),
       });
-      sent += 1;
+      if (externalId) {
+        ids.push(externalId);
+        sent += 1;
+      }
     } catch (error) {
       errors.push(`${recipient.phone}: ${error instanceof Error ? error.message : "נכשל"}`);
     }
@@ -105,7 +112,9 @@ export async function sendWhatsAppBatchAction(formData: FormData) {
   }
   return {
     ok: errors.length === 0,
-    message: errors.length ? `נשלחו ${sent}. ${errors.join(" · ")}` : `נשלחו ${sent} הודעות`,
+    message: errors.length
+      ? `הספק קיבל ${sent}. ${errors.join(" · ")}`
+      : `הספק קיבל ${sent} הודעות${ids.length ? `: ${ids.join(", ")}` : ""}`,
   };
 }
 
@@ -166,7 +175,7 @@ async function deliverOne(input: {
     templateKey: input.templateKey,
     authorId: input.staffId,
   });
-  if (history.duplicate) return;
+  if (history.duplicate) return "";
   const externalId = input.fileUrl
     ? await sendGreenFile(phone, input.fileUrl, input.fileName || "file", input.body)
     : await sendGreenText(phone, input.body);
@@ -185,6 +194,7 @@ async function deliverOne(input: {
       message: "נשלחה הודעת וואטסאפ",
     }).catch(() => undefined);
   }
+  return externalId;
 }
 
 async function rememberOutbound(input: {

@@ -25,6 +25,7 @@ import { documentHash } from "./hash";
 import { DEFAULT_DOCUMENT_TEMPLATES } from "./defaults";
 import type { TemplateLine } from "@/lib/industries";
 import { appUrl, findOrCreateLeadByPhone, sendSignLinkMessage } from "@/features/inbox/messaging";
+import { runEnabledAutomation } from "@/features/inbox/whatsapp/desk-actions";
 import { isLocale } from "@/lib/i18n";
 import { legalOverlay } from "./legal-i18n";
 
@@ -281,21 +282,20 @@ export async function updateDocumentAction(formData: FormData) {
 export async function sendDocumentAction(formData: FormData) {
   const staff = await requireStaff();
   const id = String(formData.get("id") || "");
-  const doc = await updateDocument(id, { status: "SENT" });
-  if (!doc?.lead) throw new Error("מסמך לא נמצא");
-  const conversation = await getConversationByLead(String(doc.leadId));
-
-  const appUrlValue = appUrl();
-  const link = `${appUrlValue}/sign/${doc.signToken}`;
-
-  await sendSignLinkMessage({
-    leadId: String(doc.leadId),
+  const existing = await getDocument(id, false);
+  if (!existing?.lead) throw new Error("מסמך לא נמצא");
+  const conversation = await getConversationByLead(String(existing.leadId));
+  const link = `${appUrl()}/sign/${existing.signToken}`;
+  const channel = await sendSignLinkMessage({
+    leadId: String(existing.leadId),
     staffId: staff.id,
-    phone: String(doc.lead.phone ?? ""),
-    title: `נשלח אליך מסמך לחתימה: ${doc.title}`,
+    phone: String(existing.lead.phone ?? ""),
+    title: `נשלח אליך מסמך לחתימה: ${existing.title}`,
     link,
     conversationId: conversation ? String(conversation.id) : null,
   });
+  const doc = await updateDocument(id, { status: "SENT", deliveryChannel: channel });
+  if (!doc?.lead) throw new Error("מסמך לא נמצא");
 
   if (doc.type === "QUOTE") {
     await updateLead(String(doc.leadId), { stage: "QUOTE_SENT" });
@@ -373,6 +373,19 @@ export async function signDocumentAction(formData: FormData) {
     type: "document_signed",
     message: `${signerName} חתם/ה על ${doc.title}`,
   });
+  try {
+    await runEnabledAutomation(
+      "agreement-signed",
+      String(doc.lead.phone || ""),
+      `החתימה על ${doc.title} התקבלה. תודה ${signerName}.`,
+    );
+  } catch {
+    await addActivity({
+      leadId: String(doc.leadId),
+      type: "message",
+      message: "אוטומציית אישור חתימה נכשלה",
+    }).catch(() => undefined);
+  }
 
   if (doc.lead.clientUserId) {
     try {
@@ -393,21 +406,24 @@ export async function resendDocumentAction(formData: FormData) {
   const staff = await requireStaff();
   const id = String(formData.get("id") || "");
   const stay = String(formData.get("stay") || "");
-  const doc = await updateDocument(id, {
-    status: "SENT",
-    signTokenExp: new Date(Date.now() + 30 * 86400000),
-  });
-  if (!doc?.lead) throw new Error("מסמך לא נמצא");
-  const conversation = await getConversationByLead(String(doc.leadId));
-  const link = `${appUrl()}/sign/${doc.signToken}`;
-  await sendSignLinkMessage({
-    leadId: String(doc.leadId),
+  const existing = await getDocument(id, false);
+  if (!existing?.lead) throw new Error("מסמך לא נמצא");
+  const conversation = await getConversationByLead(String(existing.leadId));
+  const link = `${appUrl()}/sign/${existing.signToken}`;
+  const channel = await sendSignLinkMessage({
+    leadId: String(existing.leadId),
     staffId: staff.id,
-    phone: String(doc.lead.phone ?? ""),
-    title: `תזכורת לחתימה: ${doc.title}`,
+    phone: String(existing.lead.phone ?? ""),
+    title: `תזכורת לחתימה: ${existing.title}`,
     link,
     conversationId: conversation ? String(conversation.id) : null,
   });
+  const doc = await updateDocument(id, {
+    status: "SENT",
+    deliveryChannel: channel,
+    signTokenExp: new Date(Date.now() + 30 * 86400000),
+  });
+  if (!doc?.lead) throw new Error("מסמך לא נמצא");
   await addActivity({
     leadId: String(doc.leadId),
     actorId: staff.id,
@@ -473,7 +489,7 @@ export async function sendTemplateDirectAction(formData: FormData) {
     validUntil: tpl.type === "QUOTE" ? new Date(Date.now() + 14 * 86400000) : null,
     signToken: nanoid(24),
     signTokenExp: new Date(Date.now() + 30 * 86400000),
-    status: "SENT",
+    status: "DRAFT",
     lineItems: lines.map((line, index) => ({
       title: line.title,
       description: line.description || null,
@@ -484,12 +500,6 @@ export async function sendTemplateDirectAction(formData: FormData) {
     })),
   });
 
-  if (tpl.type === "QUOTE") {
-    await updateLead(String(lead.id), { stage: "QUOTE_SENT", locale });
-  } else {
-    await updateLead(String(lead.id), { stage: "CONTRACT", locale });
-  }
-
   const link = `${appUrl()}/sign/${doc.signToken}`;
   const channel = await sendSignLinkMessage({
     leadId: lead.id,
@@ -499,7 +509,12 @@ export async function sendTemplateDirectAction(formData: FormData) {
     link,
     conversationId: lead.conversation?.id,
   });
-  await updateDocument(String(doc.id), { deliveryChannel: channel });
+  await updateDocument(String(doc.id), { status: "SENT", deliveryChannel: channel });
+  if (tpl.type === "QUOTE") {
+    await updateLead(String(lead.id), { stage: "QUOTE_SENT", locale });
+  } else {
+    await updateLead(String(lead.id), { stage: "CONTRACT", locale });
+  }
   await addActivity({
     leadId: String(lead.id),
     actorId: staff.id,

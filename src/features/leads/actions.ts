@@ -14,6 +14,7 @@ import {
   upsertAuthUser,
   upsertQualification,
 } from "@/services/firestore/crm";
+import { runEnabledAutomation } from "@/features/inbox/whatsapp/desk-actions";
 import { isStage, QUALIFY_THRESHOLD } from "./pipeline";
 import { scoreQualification } from "./qualification";
 import { serializeTags } from "@/lib/utils";
@@ -61,6 +62,12 @@ export async function createLeadAction(formData: FormData) {
   await createConversation(String(lead.id), process.env.WHATSAPP_PROVIDER === "cloud" ? "cloud_api" : "inbox");
 
   await log(lead.id, staff.id, "lead_created", `ליד חדש נוצר: ${fullName}`);
+  try {
+    const automation = await runEnabledAutomation("new-client", phone, `שלום ${fullName}, כאן איבדא. נשמח לעזור.`);
+    if (automation.ran) await log(lead.id, staff.id, "message", "נשלחה הודעת ברוכים הבאים כי האוטומציה פעילה");
+  } catch (error) {
+    await log(lead.id, staff.id, "message", `אוטומציית לקוח חדש נכשלה: ${error instanceof Error ? error.message : "שגיאה"}`).catch(() => undefined);
+  }
   revalidatePath("/office");
   revalidatePath("/office/leads");
   revalidatePath("/office/inbox");

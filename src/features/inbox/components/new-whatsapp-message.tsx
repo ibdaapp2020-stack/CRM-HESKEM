@@ -6,8 +6,8 @@ import { removeWhatsAppOptInAction, sendWhatsAppBatchAction } from "@/features/i
 
 type Person = { id: string; name: string; phone: string; optIn: boolean };
 
-export function NewWhatsAppMessage({ leads }: { leads: Person[] }) {
-  const [open, setOpen] = useState(false);
+export function NewWhatsAppMessage({ leads, initialPhone = "" }: { leads: Person[]; initialPhone?: string }) {
+  const [open, setOpen] = useState(Boolean(initialPhone));
   const [mode, setMode] = useState("phone");
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState("");
@@ -57,7 +57,7 @@ export function NewWhatsAppMessage({ leads }: { leads: Person[] }) {
           </div>
           {mode === "phone" && (
             <Field label="טלפון">
-              <Input name="phone" type="tel" required placeholder="05XXXXXXXX" />
+              <Input name="phone" type="tel" required placeholder="05XXXXXXXX" defaultValue={initialPhone} />
             </Field>
           )}
           {mode === "selected" && (

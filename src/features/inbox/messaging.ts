@@ -56,27 +56,32 @@ export async function sendSignLinkMessage(input: {
 }) {
   const body = `${input.title}\n${input.link}`;
   const provider = await getWhatsAppProvider();
-  let channel = provider.channel;
-  try {
-    await provider.send({ toPhone: input.phone, body });
-  } catch {
-    channel = "inbox";
+  if (provider.channel !== "green" && provider.channel !== "cloud_api") {
+    throw new Error("WhatsApp לא מחובר");
   }
+  const sent = await provider.send({ toPhone: input.phone, body });
+  if (!sent.externalId) throw new Error("הספק לא החזיר מזהה הודעה");
+  const channel = provider.channel === "green" ? "whatsapp" : provider.channel;
 
   let conversationId = input.conversationId;
-  if (!conversationId) {
-    const conv = (await getConversationByLead(input.leadId)) ?? (await createConversation(input.leadId));
-    conversationId = String(conv.id);
+  try {
+    if (!conversationId) {
+      const conv = (await getConversationByLead(input.leadId)) ?? (await createConversation(input.leadId));
+      conversationId = String(conv.id);
+    }
+    await addMessage({
+      conversationId,
+      direction: "outbound",
+      channel,
+      body,
+      externalId: sent.externalId,
+      authorId: input.staffId,
+      status: "sent",
+    });
+    await updateConversation(conversationId, { lastAt: new Date(), channel, lastMessagePreview: body.slice(0, 180) });
+  } catch {
+    return channel;
   }
-
-  await addMessage({
-    conversationId,
-    direction: "outbound",
-    channel,
-    body,
-    authorId: input.staffId,
-  });
-  await updateConversation(conversationId, { lastAt: new Date(), channel });
   return channel;
 }
 

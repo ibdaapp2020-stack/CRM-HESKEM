@@ -10,7 +10,9 @@ import {
   linkConversationLeadAction,
   markConversationReadAction,
   passThreadAction,
+  refreshWhatsAppStatusAction,
   retryMessageAction,
+  sendConversationFileAction,
   sendMessageAction,
   updateConversationDeskAction,
 } from "@/features/inbox/actions";
@@ -46,6 +48,9 @@ const DELIVERY_LABEL: Record<string, string> = {
   delivered: "נמסר",
   read: "נקרא",
   failed: "נכשל",
+  uncertain: "לא ודאי",
+  scheduled: "מתוזמן",
+  cancelled: "בוטל",
 };
 
 function channelOf(value: unknown) {
@@ -74,6 +79,7 @@ export function UnifiedInbox({
   initialId,
   leads = [],
   greenActive = false,
+  initialPhone = "",
 }: {
   conversations: Row[];
   templates: Row[];
@@ -85,13 +91,17 @@ export function UnifiedInbox({
   initialId?: string;
   leads?: { id: string; name: string; phone: string; optIn: boolean }[];
   greenActive?: boolean;
+  initialPhone?: string;
 }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [, start] = useTransition();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [pane, setPane] = useState<Pane>(initialId ? "chat" : "list");
   const [selectedId, setSelectedId] = useState(initialId || String(conversations[0]?.id || ""));
+  const [notice, setNotice] = useState("");
+  const [replyTo, setReplyTo] = useState("");
+  const [sending, setSending] = useState(false);
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -105,8 +115,10 @@ export function UnifiedInbox({
       if (filter === "closed" && status !== "closed") return false;
       if (!needle) return true;
       const lead = (conversation.lead ?? {}) as Row;
-      return [lead.fullName, lead.phone, conversation.phone, conversation.instagramUsername, conversation.externalUserId]
-        .some((value) => String(value ?? "").toLowerCase().includes(needle));
+      const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
+      return [lead.fullName, lead.phone, conversation.phone, conversation.instagramUsername, conversation.externalUserId, conversation.lastMessagePreview]
+        .some((value) => String(value ?? "").toLowerCase().includes(needle))
+        || messages.some((message) => String((message as Row).body ?? "").toLowerCase().includes(needle));
     });
   }, [conversations, filter, query]);
 
@@ -147,7 +159,7 @@ export function UnifiedInbox({
       <div className="grid min-h-[75vh] lg:grid-cols-[300px_minmax(0,1fr)_300px]">
         <aside className={`${pane === "list" ? "flex" : "hidden"} min-h-0 flex-col border-l border-line lg:flex`}>
           <div className="space-y-2 border-b border-line p-3">
-            {greenActive && <NewWhatsAppMessage leads={leads} />}
+            {greenActive && <NewWhatsAppMessage leads={leads} initialPhone={initialPhone} />}
             <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="חיפוש שם, טלפון או משתמש" />
             <div className="flex flex-wrap gap-1">
               {FILTERS.map((item) => (
@@ -238,6 +250,21 @@ export function UnifiedInbox({
                           <span>{formatDateTime(message.createdAt as string)}</span>
                           {outbound && <span>{DELIVERY_LABEL[String(message.status ?? "sent")] || ""}</span>}
                         </div>
+                        {message.externalId && channel === "whatsapp" ? (
+                          <div className="mt-1 flex gap-3">
+                            <button type="button" className="text-[10px] text-cyan-2" onClick={() => setReplyTo(String(message.externalId))}>
+                              הגב
+                            </button>
+                            {outbound && (
+                              <form action={refreshWhatsAppStatusAction}>
+                                <input type="hidden" name="phone" value={String(lead?.phone || selected.phone || "")} />
+                                <input type="hidden" name="externalId" value={String(message.externalId)} />
+                                <input type="hidden" name="messageId" value={String(message.id || "")} />
+                                <button type="submit" className="text-[10px] text-cyan-2">סטטוס</button>
+                              </form>
+                            )}
+                          </div>
+                        ) : null}
                         {message.status === "failed" && (
                           <form action={retryMessageAction} className="mt-2">
                             <input type="hidden" name="messageId" value={String(message.id)} />
@@ -253,16 +280,49 @@ export function UnifiedInbox({
                 })}
               </div>
               <form
-                action={sendMessageAction}
                 className="space-y-2 border-t border-line p-3"
-                onSubmit={(event) => {
-                  const input = event.currentTarget.elements.namedItem("clientRequestId");
-                  if (input instanceof HTMLInputElement) input.value = crypto.randomUUID();
-                  start(() => router.refresh());
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  if (sending) return;
+                  const data = new FormData(event.currentTarget);
+                  const submitter = (event.nativeEvent as SubmitEvent).submitter;
+                  if (submitter instanceof HTMLButtonElement && submitter.name === "templateKey") {
+                    data.set("templateKey", submitter.value);
+                  }
+                  data.set("clientRequestId", crypto.randomUUID());
+                  data.set("quotedMessageId", replyTo);
+                  setNotice("");
+                  setSending(true);
+                  try {
+                    const file = data.get("file");
+                    if (file instanceof File && file.size > 0 && channel === "whatsapp") {
+                      const phone = String(lead?.phone || selected.phone || selected.externalUserId || "");
+                      data.set("phone", phone);
+                      const result = await sendConversationFileAction(data);
+                      setNotice(result.externalId ? `הספק קיבל את הקובץ: ${result.externalId}` : "הקובץ לא נשלח");
+                    } else {
+                      const result = await sendMessageAction(data);
+                      setNotice(
+                        result?.duplicate
+                          ? "ההודעה כבר נשלחה"
+                          : result?.externalId
+                            ? `הספק קיבל את ההודעה: ${result.externalId}${result.saved ? "" : ". השמירה ביומן נכשלה"}`
+                            : "ההודעה לא נשלחה",
+                      );
+                    }
+                    setReplyTo("");
+                    router.refresh();
+                  } catch (error) {
+                    setNotice(error instanceof Error ? error.message : "השליחה נכשלה");
+                  } finally {
+                    setSending(false);
+                  }
                 }}
               >
                 <input type="hidden" name="conversationId" value={String(selected.id)} />
                 <input type="hidden" name="clientRequestId" defaultValue="" />
+                {replyTo && <p className="text-xs text-cyan-2">תגובה להודעה {replyTo}</p>}
+                {notice && <p className="text-xs text-muted">{notice}</p>}
                 <div className="flex flex-wrap gap-2">
                   {templates.map((template) => (
                     <button
@@ -280,7 +340,8 @@ export function UnifiedInbox({
                   <Input name="metaTemplate" placeholder="שם תבנית מאושרת ב-Meta" />
                 )}
                 <Textarea name="body" rows={3} placeholder={windowOpen ? "כתבו הודעה ללקוח" : "מחוץ לחלון המענה"} />
-                <Button type="submit" disabled={pending}>
+                {channel === "whatsapp" && <Input name="file" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx" />}
+                <Button type="submit" disabled={sending}>
                   שליחה
                 </Button>
               </form>

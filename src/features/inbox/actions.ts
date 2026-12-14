@@ -6,6 +6,8 @@ import { passInstagramThread, sendInstagramMessage } from "@/features/inbox/inst
 import { recordAssignment } from "@/features/inbox/meta/ingest";
 import { canSendFreeForm } from "@/features/inbox/meta/window";
 import { getWhatsAppProvider } from "@/features/inbox/whatsapp";
+import { mapGreenStatus } from "@/features/inbox/whatsapp/events";
+import { markRead, messageStatus, sendFileUpload } from "@/features/inbox/whatsapp/service";
 import { greenConfigured } from "@/features/inbox/whatsapp/green-api";
 import {
   addActivity,
@@ -72,48 +74,65 @@ export async function sendMessageAction(formData: FormData) {
   if (!body && !templateName) throw new Error("אין תוכן להודעה");
   await assertSendable(conversation, templateName);
 
-  const message = await addMessage({
-    conversationId,
-    leadId: conversation.leadId ?? null,
-    direction: "outbound",
-    channel,
-    body: body || `תבנית ${templateName}`,
-    messageType: templateName ? "template" : "text",
-    templateKey: templateKey || null,
-    authorId: staff.id,
-    clientRequestId: clientRequestId || null,
-    status: "pending",
-  });
-  if (message.status === "sent" || message.status === "delivered" || message.status === "read") {
+  const quotedMessageId = String(formData.get("quotedMessageId") || "").trim();
+  let message: { id?: string; status?: string } | null = null;
+  try {
+    message = await addMessage({
+      conversationId,
+      leadId: conversation.leadId ?? null,
+      direction: "outbound",
+      channel,
+      body: body || `תבנית ${templateName}`,
+      messageType: templateName ? "template" : "text",
+      templateKey: templateKey || null,
+      authorId: staff.id,
+      clientRequestId: clientRequestId || null,
+      status: "pending",
+    });
+  } catch {
+    message = null;
+  }
+  if (message && (message.status === "sent" || message.status === "delivered" || message.status === "read")) {
     revalidateInbox(conversation.leadId ? String(conversation.leadId) : null);
-    return;
+    return { ok: true, externalId: "", saved: true, duplicate: true };
   }
 
+  let externalId = "";
   try {
-    const externalId = await deliver(channel, conversation, body, templateName);
-    await updateMessage(String(message.id), { status: "sent", externalId: externalId ?? null });
+    externalId = String((await deliver(channel, conversation, body, templateName, quotedMessageId)) || "");
+    if (!externalId) throw new Error("הספק לא החזיר מזהה הודעה. לא בוצעה שליחה נוספת.");
   } catch (error) {
     const reason = error instanceof Error ? error.message : "השליחה נכשלה";
-    await updateMessage(String(message.id), { status: "failed", error: reason.slice(0, 300) });
+    if (message?.id) await updateMessage(String(message.id), { status: "failed", error: reason.slice(0, 300) }).catch(() => undefined);
     throw new Error(reason);
   }
 
-  await updateConversation(conversationId, {
-    lastAt: new Date(),
-    unread: 0,
-    channel,
-    lastMessagePreview: (body || templateName).slice(0, 180),
-    status: conversation.status === "new" ? "in_progress" : conversation.status,
-  });
-  if (conversation.leadId) {
-    await addActivity({
-      leadId: String(conversation.leadId),
-      actorId: staff.id,
-      type: "message",
-      message: channel === "instagram" ? "נשלחה הודעת Instagram" : "נשלחה הודעת וואטסאפ",
+  if (message?.id) {
+    await updateMessage(String(message.id), { status: "sent", externalId }).catch(() => undefined);
+  }
+
+  let saved = Boolean(message?.id);
+  try {
+    await updateConversation(conversationId, {
+      lastAt: new Date(),
+      unread: 0,
+      channel,
+      lastMessagePreview: (body || templateName).slice(0, 180),
+      status: conversation.status === "new" ? "in_progress" : conversation.status,
     });
+    if (conversation.leadId) {
+      await addActivity({
+        leadId: String(conversation.leadId),
+        actorId: staff.id,
+        type: "message",
+        message: channel === "instagram" ? "נשלחה הודעת Instagram" : "נשלחה הודעת וואטסאפ",
+      });
+    }
+  } catch {
+    saved = false;
   }
   revalidateInbox(conversation.leadId ? String(conversation.leadId) : null);
+  return { ok: true, externalId, saved, duplicate: false };
 }
 
 async function deliver(
@@ -121,6 +140,7 @@ async function deliver(
   conversation: { phone?: string | null; externalUserId?: string | null; lead?: { phone?: string | null } | null },
   body: string,
   templateName: string,
+  quotedMessageId = "",
 ) {
   if (channel === "instagram") {
     const recipientId = String(conversation.externalUserId || "");
@@ -136,11 +156,50 @@ async function deliver(
       toPhone,
       body,
       templateName: templateName || undefined,
+      quotedMessageId: quotedMessageId || undefined,
     });
     return sent.externalId;
   }
   if (channel === "whatsapp") throw new Error("WhatsApp לא מחובר");
   return `inbox-${Date.now()}`;
+}
+
+export async function sendConversationFileAction(formData: FormData) {
+  const staff = await requireStaff();
+  const file = formData.get("file");
+  const conversationId = String(formData.get("conversationId") || "");
+  const phone = String(formData.get("phone") || "");
+  const caption = String(formData.get("body") || "").trim();
+  if (!(file instanceof File) || file.size === 0) throw new Error("לא נבחר קובץ");
+  const sent = await sendFileUpload(phone, file, file.name, caption);
+  try {
+    await addMessage({
+      conversationId,
+      direction: "outbound",
+      channel: "whatsapp",
+      body: caption || file.name,
+      messageType: file.type.startsWith("image/") ? "image" : "document",
+      fileName: file.name,
+      externalId: sent.externalId,
+      authorId: staff.id,
+      status: "sent",
+    });
+  } catch {
+    return { ok: true, externalId: sent.externalId, saved: false };
+  }
+  revalidateInbox();
+  return { ok: true, externalId: sent.externalId, saved: true };
+}
+
+export async function refreshWhatsAppStatusAction(formData: FormData) {
+  await requireStaff();
+  const phone = String(formData.get("phone") || "");
+  const externalId = String(formData.get("externalId") || "");
+  const messageId = String(formData.get("messageId") || "");
+  if (!phone || !externalId) throw new Error("חסר מזהה הודעה");
+  const status = mapGreenStatus(await messageStatus(phone, externalId));
+  if (messageId) await updateMessage(messageId, { status }).catch(() => undefined);
+  revalidateInbox();
 }
 
 export async function retryMessageAction(formData: FormData) {
@@ -166,7 +225,14 @@ export async function retryMessageAction(formData: FormData) {
 
 export async function markConversationReadAction(conversationId: string) {
   await requireStaff();
+  const conversation = await getConversation(conversationId);
   await updateConversation(conversationId, { unread: 0 });
+  const messages = Array.isArray(conversation?.messages) ? conversation.messages : [];
+  const inbound = [...messages].reverse().find((message) => message.direction === "inbound" && message.externalId);
+  const phone = String(conversation?.lead?.phone || conversation?.phone || "");
+  if (inbound?.externalId && phone) {
+    await markRead(phone, String(inbound.externalId)).catch(() => undefined);
+  }
   revalidatePath("/office/inbox");
 }
 
