@@ -1,6 +1,6 @@
 import { InboxLive } from "@/features/inbox/components/inbox-live";
 import { UnifiedInbox } from "@/features/inbox/components/unified-inbox";
-import { WhatsAppAccountCard } from "@/features/inbox/components/whatsapp-account-card";
+import Link from "next/link";
 import { WhatsAppDesk } from "@/features/inbox/components/whatsapp-desk";
 import { getStoredWhatsAppAccount } from "@/features/inbox/whatsapp/account";
 import { AUTOMATIONS, automationKey } from "@/features/inbox/whatsapp/catalog";
@@ -82,7 +82,12 @@ export default async function InboxPage({
         <p className="text-sm text-muted">WhatsApp Business ו-Instagram במסך אחד. כל ערוץ נשמר בנפרד תחת אותו לקוח.</p>
       </div>
       <InboxLive />
-      <WhatsAppAccountCard account={account} error={errorRow?.value} />
+      <p className="text-xs text-muted">
+        <Link href="/office/settings" className="text-cyan-2">
+          WhatsApp {account.connected ? "מחובר" : "דורש בדיקה"} · הגדרות וחיבור
+        </Link>
+        {errorRow?.value && !/phone number id|access token/i.test(errorRow.value) ? ` · ${errorRow.value}` : ""}
+      </p>
       <WhatsAppDesk
         leads={leads.filter((lead) => lead.phone)}
         sentToday={todayMessages.filter((message) => String((message as { direction?: string }).direction) === "outbound").length}

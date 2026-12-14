@@ -1,5 +1,5 @@
 import { getSetting, listSettings, upsertSetting } from "@/services/firestore/crm";
-import { greenAccountProfile, greenConfigured, greenWebhookUrl } from "./green-api";
+import { GreenRateLimitError, greenAccountProfile, greenConfigured, greenWebhookUrl } from "./green-api";
 import { getWhatsAppConfig } from "./index";
 import type { WhatsAppConfig } from "./types";
 
@@ -24,8 +24,25 @@ export type WhatsAppAccount = {
 
 export async function getStoredWhatsAppAccount(): Promise<WhatsAppAccount> {
   if (greenConfigured()) {
+    try {
     const profile = await greenAccountProfile();
     const connected = profile.state === "authorized";
+    if (connected) {
+      const lastError = await getSetting("whatsapp_last_error");
+      if (lastError?.value && /phone number id|access token/i.test(lastError.value)) {
+        await upsertSetting("whatsapp_last_error", "").catch(() => undefined);
+      }
+      await upsertSetting(
+        "whatsapp_green_cached",
+        JSON.stringify({
+          phone: profile.phone,
+          name: profile.name,
+          detail: profile.detail,
+          webhookOk: profile.webhookUrl === greenWebhookUrl(),
+          at: new Date().toISOString(),
+        }),
+      ).catch(() => undefined);
+    }
     return {
       connected,
       connectionState: connected ? "connected" : profile.state === "missing" ? "disconnected" : "error",
@@ -40,6 +57,29 @@ export async function getStoredWhatsAppAccount(): Promise<WhatsAppAccount> {
       webhookStatus: profile.webhookUrl === greenWebhookUrl() ? "ok" : profile.webhookUrl || "",
       avatarUrl: profile.avatar,
     };
+    } catch (error) {
+      if (!(error instanceof GreenRateLimitError)) throw error;
+      const cached = await getSetting("whatsapp_green_cached").catch(() => null);
+      let saved: { phone?: string; name?: string; detail?: string; webhookOk?: boolean } = {};
+      try {
+        saved = cached?.value ? (JSON.parse(cached.value) as typeof saved) : {};
+      } catch {
+        saved = {};
+      }
+      return {
+        connected: Boolean(saved.phone || saved.name),
+        connectionState: saved.phone || saved.name ? "connected" : "error",
+        credentialsSaved: true,
+        provider: "green",
+        phoneNumberId: "",
+        displayPhone: saved.phone || "",
+        displayName: saved.name || "WhatsApp",
+        quality: "",
+        wabaId: "",
+        phoneStatus: "מגבלת בקשות אצל הספק",
+        webhookStatus: saved.webhookOk ? "ok" : "",
+      } satisfies WhatsAppAccount;
+    }
   }
   const config = await getWhatsAppConfig();
   const rows = await listSettings([

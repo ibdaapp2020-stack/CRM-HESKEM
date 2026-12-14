@@ -11,12 +11,15 @@ import { jerusalemDateTime } from "@/features/inbox/whatsapp/time";
 import { ingestMetaEvent } from "@/features/inbox/meta/ingest";
 import type { MetaEvent } from "@/features/inbox/meta/parse";
 import {
+  addMessage,
   createLead,
   createScheduledMessage,
   createWhatsAppCampaign,
   findLeadByPhoneTail,
   findMessageByExternalId,
+  getConversation,
   getSetting,
+  knownMessageExternalIds,
   listLeads,
   listScheduledMessages,
   updateWhatsAppCampaign,
@@ -257,13 +260,54 @@ export async function importWhatsAppContactsAction(formData: FormData) {
   return { created, skipped };
 }
 
+export async function importConversationHistoryAction(conversationId: string) {
+  await requireStaff();
+  if (!greenConfigured()) return { imported: 0, seen: 0 };
+  const conversation = await getConversation(conversationId);
+  if (!conversation) return { imported: 0, seen: 0 };
+  const phoneSource = String(conversation.phone || conversation.lead?.phone || conversation.externalUserId || "");
+  let phone = "";
+  try {
+    phone = toInternationalPhone(phoneSource);
+  } catch {
+    return { imported: 0, seen: 0 };
+  }
+  const rows = await greenChatHistory(phone, 100);
+  const known = await knownMessageExternalIds("whatsapp");
+  let imported = 0;
+  for (const row of rows) {
+    const item = row && typeof row === "object" ? (row as Record<string, unknown>) : {};
+    const idMessage = String(item.idMessage || "");
+    if (!idMessage || known.has(idMessage)) continue;
+    known.add(idMessage);
+    const direction = String(item.type) === "outgoing" ? "outbound" : "inbound";
+    const timestamp = typeof item.timestamp === "number" ? item.timestamp : 0;
+    await addMessage({
+      conversationId,
+      leadId: conversation.leadId ?? conversation.lead?.id ?? null,
+      direction,
+      channel: "whatsapp",
+      body: String(item.textMessage || item.caption || item.typeMessage || "הודעה"),
+      messageType: String(item.typeMessage || "text"),
+      externalId: idMessage,
+      mediaUrl: typeof item.downloadUrl === "string" ? item.downloadUrl : null,
+      fileName: typeof item.fileName === "string" ? item.fileName : null,
+      status: direction === "inbound" ? "received" : "sent",
+      createdAt: timestamp ? new Date(timestamp > 1_000_000_000_000 ? timestamp : timestamp * 1000) : new Date(),
+    });
+    imported += 1;
+  }
+  if (imported > 0) revalidatePath("/office/inbox");
+  return { imported, seen: rows.length };
+}
+
 export async function syncWhatsAppHistoryAction(formData: FormData) {
   await requireStaff();
   const phone = toInternationalPhone(String(formData.get("phone") || ""));
   const tail = phone.slice(-9);
   const lead = tail ? await findLeadByPhoneTail(tail) : null;
   if (!lead) throw new Error("אין לקוח עם המספר הזה, ולכן ההיסטוריה לא נשמרה ולא נוצר לקוח.");
-  const rows = await greenChatHistory(phone, 20);
+  const rows = await greenChatHistory(phone, 100);
   let stored = 0;
   for (const row of rows) {
     const item = row && typeof row === "object" ? (row as Record<string, unknown>) : {};

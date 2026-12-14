@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { Card } from "@/components/ui";
 import { StageBadge } from "@/components/shared/stage-badge";
-import { WhatsAppAccountCard } from "@/features/inbox/components/whatsapp-account-card";
 import { getOfficeDashboard } from "@/services/database";
 import { isAdminConfigured } from "@/lib/firebase/admin";
 import { getStoredWhatsAppAccount } from "@/features/inbox/whatsapp/account";
+import { requireStaff } from "@/lib/auth";
 import { STAGE_META, type Stage } from "@/features/leads/pipeline";
 import { formatDateTime } from "@/lib/utils";
 
@@ -40,6 +40,7 @@ function safeLoadError(error: unknown) {
 }
 
 export default async function OfficeDashboardPage() {
+  const user = await requireStaff();
   let dashboard: Awaited<ReturnType<typeof getOfficeDashboard>> = [[], [], [], [], [], null];
   let whatsapp: Awaited<ReturnType<typeof getStoredWhatsAppAccount>> = emptyAccount;
   let loadError: string | null = null;
@@ -52,6 +53,8 @@ export default async function OfficeDashboardPage() {
     loadError = safeLoadError(error);
   }
   const [leads, waitingSign, waitingPay, projects, activities, errorRow] = dashboard;
+  const connectionNote =
+    errorRow?.value && !/phone number id|access token/i.test(String(errorRow.value)) ? String(errorRow.value) : "";
 
   const counts = leads.reduce<Record<string, number>>((acc, lead) => {
     acc[lead.stage] = (acc[lead.stage] || 0) + 1;
@@ -61,13 +64,18 @@ export default async function OfficeDashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">דשבורד משרד</h1>
-        <p className="text-sm text-muted">
-          סינון לידים, חתימות, תשלומים והקמות — במבט אחד.{" "}
-          <Link href="/office/health" className="text-cyan-2 hover:underline">
-            בדיקת תקינות
-          </Link>
-        </p>
+        <h1 className="text-2xl font-bold">שלום, {user.name}</h1>
+        <p className="text-sm text-muted">העבודה שמחכה עכשיו.</p>
+      </div>
+      <div className="flex flex-wrap gap-2 text-xs">
+        <Link href="/office/leads/new" className="rounded-full bg-navy-3 px-3 py-1">ליד חדש</Link>
+        <Link href="/office/inbox" className="rounded-full bg-navy-3 px-3 py-1">הודעה</Link>
+        <Link href="/office/documents/new" className="rounded-full bg-navy-3 px-3 py-1">מסמך</Link>
+        <Link href="/office/tasks" className="rounded-full bg-navy-3 px-3 py-1">משימה</Link>
+        <Link href="/office/settings" className={`rounded-full px-3 py-1 ${whatsapp.connected ? "bg-emerald-400/15 text-emerald-200" : "bg-amber-400/15 text-amber-100"}`}>
+          WhatsApp {whatsapp.connected ? "מחובר" : "לא מחובר"}
+        </Link>
+        {connectionNote && <span className="text-rose-200">{connectionNote}</span>}
       </div>
       {(!isAdminConfigured() || loadError) && (
         <Card className="border border-amber-400/40 p-4 text-sm">
@@ -77,7 +85,29 @@ export default async function OfficeDashboardPage() {
             : "מסד הנתונים עדיין לא מחובר לשרת, ולכן הרשימות ריקות. ב-Vercel חסר האימייל האמיתי של חשבון השירות: FIREBASE_CLIENT_EMAIL."}
         </Card>
       )}
-      <WhatsAppAccountCard account={whatsapp} error={errorRow?.value} />
+      <Card className="p-4">
+        <h2 className="mb-3 text-sm font-medium">דורש טיפול</h2>
+        <div className="space-y-2 text-sm">
+          {waitingSign.slice(0, 5).map((doc) => (
+            <Link key={doc.id} href={`/office/documents/${doc.id}`} className="block rounded-lg px-2 py-1 hover:bg-navy-3">
+              חתימה: {doc.title}
+            </Link>
+          ))}
+          {waitingPay.slice(0, 5).map((lead) => (
+            <Link key={lead.id} href={`/office/leads/${lead.id}`} className="block rounded-lg px-2 py-1 hover:bg-navy-3">
+              תשלום: {lead.fullName}
+            </Link>
+          ))}
+          {projects.slice(0, 5).map((project) => (
+            <Link key={project.id} href={`/office/projects/${project.id}`} className="block rounded-lg px-2 py-1 hover:bg-navy-3">
+              הקמה: {project.name}
+            </Link>
+          ))}
+          {waitingSign.length + waitingPay.length + projects.length === 0 && (
+            <p className="text-muted">אין פריטים שממתינים לטיפול.</p>
+          )}
+        </div>
+      </Card>
       <div className="grid gap-3 md:grid-cols-4">
         <Stat title="לידים פתוחים" value={leads.filter((l) => l.stage !== "LOST").length} />
         <Stat title="ממתינים לחתימה" value={waitingSign.length} />

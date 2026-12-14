@@ -24,7 +24,7 @@ function digitsOf(phone: string) {
 
 async function autoCreateLead() {
   const setting = await getSetting("inbox_auto_create_lead");
-  return setting?.value !== "no";
+  return setting?.value === "yes";
 }
 
 async function openThread(event: MetaEvent, lead: { id: string; clientUserId?: string | null; ownerId?: string | null; phone?: string | null; instagramUserId?: string | null; instagramUsername?: string | null } | null) {

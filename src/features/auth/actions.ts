@@ -60,7 +60,7 @@ export async function loginAction(formData: FormData) {
           name: String(profile?.name ?? payload.name ?? email),
           role,
         };
-        await setSessionCookie(await signSession(session));
+        await setSessionCookie(await signSession(session), formData.get("remember") === "yes");
       }
     }
   } catch (error) {
@@ -79,4 +79,21 @@ export async function loginAction(formData: FormData) {
 export async function logoutAction() {
   await clearSessionCookie();
   redirect("/login");
+}
+
+export async function requestPasswordResetAction(formData: FormData) {
+  const email = String(formData.get("email") || "").trim().toLowerCase();
+  const key = process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim();
+  if (!email || !key) redirect("/login?error=reset");
+  try {
+    await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${key}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requestType: "PASSWORD_RESET", email }),
+      cache: "no-store",
+    });
+  } catch {
+    redirect("/login?error=reset");
+  }
+  redirect("/login?reset=sent");
 }

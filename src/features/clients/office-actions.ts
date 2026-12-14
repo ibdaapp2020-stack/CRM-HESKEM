@@ -206,7 +206,7 @@ export async function saveInstagramSettingsAction(formData: FormData) {
     ["instagram_login_mode", String(formData.get("loginMode") || "instagram")],
     ["instagram_app_secret", String(formData.get("appSecret") || "").trim()],
     ["instagram_verify_token", String(formData.get("verifyToken") || "").trim()],
-    ["inbox_auto_create_lead", formData.get("autoLead") === "no" ? "no" : "yes"],
+    ["inbox_auto_create_lead", formData.get("autoLead") === "yes" ? "yes" : "no"],
   ] as const;
   for (const [key, value] of entries) {
     if ((key === "instagram_token" || key === "instagram_app_secret" || key === "instagram_verify_token") && !value) {
@@ -253,7 +253,7 @@ export async function currentInstagramSettings() {
     connectionState: state,
     username: map.instagram_username || "",
     error: map.instagram_last_error || "",
-    autoLead: map.inbox_auto_create_lead === "no" ? "no" : "yes",
+    autoLead: map.inbox_auto_create_lead === "yes" ? "yes" : "no",
     credentialsSaved: Boolean(config.token && config.accountId),
   };
 }

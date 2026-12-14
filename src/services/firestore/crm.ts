@@ -395,6 +395,16 @@ export async function findMessageByMediaId(mediaId: string) {
   return (await col("messages")).find((item) => item.mediaId === mediaId) ?? null;
 }
 
+export async function knownMessageExternalIds(channel: string) {
+  const rows = await col("messages");
+  return new Set(
+    rows
+      .filter((item) => sameChannel(item, channel) || item.channel === channel)
+      .map((item) => String(item.externalId || ""))
+      .filter(Boolean),
+  );
+}
+
 export async function findMessageByExternalId(channel: string, externalId: string) {
   const rows = await col("messages");
   return (
@@ -916,6 +926,10 @@ export async function updateAppointment(id: string, data: Row) {
   return { id, ...next };
 }
 
+export async function listAppointments() {
+  return (await col("appointments")).sort(byDate("scheduledAt"));
+}
+
 export async function listAppointmentsForLead(leadId: string) {
   return (await childList("appointments", leadId)).sort(byDate("scheduledAt"));
 }
@@ -926,6 +940,10 @@ export async function createReceipt(data: Row) {
   const receipt = clean({ currency: "ILS", createdAt: new Date(), ...data, clientUserId: lead?.clientUserId ?? null });
   await setDoc(`receipts/${id}`, receipt);
   return { id, ...receipt };
+}
+
+export async function listReceipts() {
+  return (await col("receipts")).sort(byDate("createdAt"));
 }
 
 export async function listReceiptsForLead(leadId: string) {

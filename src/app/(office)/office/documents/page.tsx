@@ -26,35 +26,46 @@ export default async function DocumentsPage() {
           <Button>צור מכרטיס ליד</Button>
         </Link>
       </div>
-      <div className="space-y-2">
-        {docs.map((doc) => (
-          <Card key={doc.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-            <Link href={`/office/documents/${doc.id}`} className="min-w-[200px] flex-1">
-              <div className="font-medium">{doc.title}</div>
-              <div className="text-sm text-muted">
-                {doc.lead.fullName} · {TYPE_LABEL[doc.type] ?? doc.type} ·{" "}
-                {formatDate(doc.createdAt)}
-              </div>
-            </Link>
-            <div className="flex items-center gap-3">
-              {doc.total > 0 && (
-                <span className="text-sm text-cyan-2">{formatMoney(doc.total)}</span>
-              )}
-              <Badge tone={doc.status === "SIGNED" ? "green" : "amber"}>
-                {doc.status === "SIGNED" ? "נחתם" : doc.status}
-              </Badge>
-              {doc.status !== "DRAFT" && (
-                <form action={resendDocumentAction}>
-                  <input type="hidden" name="id" value={doc.id} />
-                  <Button type="submit" variant="outline">
-                    שלח שוב
-                  </Button>
-                </form>
-              )}
-            </div>
-          </Card>
-        ))}
-      </div>
+      <Card className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="border-b border-line text-muted">
+            <tr>
+              <th className="px-3 py-2 text-start font-normal">לקוח</th>
+              <th className="px-3 py-2 text-start font-normal">מסמך</th>
+              <th className="px-3 py-2 text-start font-normal">סוג</th>
+              <th className="px-3 py-2 text-start font-normal">תאריך</th>
+              <th className="px-3 py-2 text-start font-normal">סכום</th>
+              <th className="px-3 py-2 text-start font-normal">סטטוס</th>
+              <th className="px-3 py-2 text-start font-normal">פעולה</th>
+            </tr>
+          </thead>
+          <tbody>
+            {docs.map((doc) => (
+              <tr key={doc.id} className="border-b border-line/50">
+                <td className="px-3 py-2">{doc.lead?.fullName || "—"}</td>
+                <td className="px-3 py-2">
+                  <Link href={`/office/documents/${doc.id}`} className="text-cyan-2 hover:underline">{doc.title}</Link>
+                </td>
+                <td className="px-3 py-2">{TYPE_LABEL[doc.type] ?? doc.type}</td>
+                <td className="px-3 py-2">{formatDate(doc.createdAt)}</td>
+                <td className="px-3 py-2">{doc.total > 0 ? formatMoney(doc.total) : "—"}</td>
+                <td className="px-3 py-2">
+                  <Badge tone={doc.status === "SIGNED" ? "green" : "amber"}>{doc.status === "SIGNED" ? "נחתם" : doc.status}</Badge>
+                </td>
+                <td className="px-3 py-2">
+                  {doc.status !== "DRAFT" && (
+                    <form action={resendDocumentAction}>
+                      <input type="hidden" name="id" value={doc.id} />
+                      <Button type="submit" variant="outline">שלח שוב</Button>
+                    </form>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {docs.length === 0 && <p className="p-4 text-sm text-muted">אין מסמכים.</p>}
+      </Card>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { GreenTestForm } from "@/features/inbox/components/green-test-form";
 import { WhatsAppAccountCard } from "@/features/inbox/components/whatsapp-account-card";
 import { greenConnectionState, stateLabel } from "@/features/inbox/whatsapp/green-api";
@@ -31,7 +32,12 @@ export default async function SettingsPage() {
     <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold">{t("settings")}</h1>
-        <p className="text-sm text-muted">ערוצי תקשורת — WhatsApp Business ו-Instagram</p>
+        <p className="text-sm text-muted">פרופיל, חיבורים, תבניות ותקינות. פרטים טכניים נשארים כאן.</p>
+      </div>
+      <div className="flex flex-wrap gap-2 text-sm">
+        <Link href="/office/health" className="rounded-full bg-navy-3 px-3 py-1">תקינות מערכת</Link>
+        <Link href="/office/templates" className="rounded-full bg-navy-3 px-3 py-1">תבניות</Link>
+        <Link href="/office/inbox" className="rounded-full bg-navy-3 px-3 py-1">מרכז הודעות</Link>
       </div>
       <Card className="space-y-3 p-6 text-sm">
         <h2 className="font-medium">Instagram</h2>

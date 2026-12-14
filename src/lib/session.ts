@@ -49,14 +49,14 @@ export async function readSession(): Promise<SessionUser | null> {
   }
 }
 
-export async function setSessionCookie(token: string) {
+export async function setSessionCookie(token: string, remember = true) {
   const jar = await cookies();
   jar.set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: 60 * 60 * 24 * 7,
+    ...(remember ? { maxAge: 60 * 60 * 24 * 30 } : {}),
   });
 }
 

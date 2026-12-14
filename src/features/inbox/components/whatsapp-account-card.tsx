@@ -12,6 +12,11 @@ export function WhatsAppAccountCard({
 }) {
   const title = account.displayName || "WhatsApp Business";
   const phone = account.displayPhone || account.phoneNumberId;
+  const staleMetaError =
+    account.provider === "green" &&
+    account.connected &&
+    /phone number id|access token/i.test(error || "");
+  const shownError = staleMetaError ? "" : error;
 
   return (
     <Card className="p-4">
@@ -72,7 +77,7 @@ export function WhatsAppAccountCard({
                   : "שמרו Access Token ו-Phone Number ID, ואז הריצו בדיקת חיבור."}
             </p>
           )}
-          {error ? <p className="mt-2 text-xs text-rose-300">{error}</p> : null}
+          {shownError ? <p className="mt-2 text-xs text-rose-300">{shownError}</p> : null}
         </div>
         <div className="flex gap-2">
           {account.credentialsSaved && (

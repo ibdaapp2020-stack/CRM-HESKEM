@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MessageCircle } from "lucide-react";
@@ -17,6 +17,7 @@ import {
   sendMessageAction,
   updateConversationDeskAction,
 } from "@/features/inbox/actions";
+import { importConversationHistoryAction } from "@/features/inbox/whatsapp/desk-actions";
 import { canSendFreeForm } from "@/features/inbox/meta/window";
 import { CampaignBadge } from "@/components/shared/campaign-badge";
 import { NewWhatsAppMessage } from "@/features/inbox/components/new-whatsapp-message";
@@ -103,8 +104,9 @@ export function UnifiedInbox({
   const [notice, setNotice] = useState("");
   const [replyTo, setReplyTo] = useState("");
   const [forwardId, setForwardId] = useState("");
-  const [shown, setShown] = useState(40);
   const [clip, setClip] = useState<File | null>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
+  const loadedHistory = useRef("");
   const recorder = useRef<MediaRecorder | null>(null);
   const [recording, setRecording] = useState(false);
   const [sending, setSending] = useState(false);
@@ -131,7 +133,7 @@ export function UnifiedInbox({
   const selected = conversations.find((conversation) => conversation.id === selectedId) ?? visible[0];
   const lead = (selected?.lead ?? null) as Row | null;
   const messages = Array.isArray(selected?.messages) ? (selected.messages as Row[]) : [];
-  const visibleMessages = messages.slice(-shown);
+  const visibleMessages = messages;
   const selectedNotes = notes.filter((note) => note.conversationId === selected?.id);
   const selectedDocs = documents.filter((document) => document.leadId && document.leadId === lead?.id);
   const project = projects.find((item) => item.leadId && item.leadId === lead?.id);
@@ -142,6 +144,35 @@ export function UnifiedInbox({
   const channel = channelOf(selected?.channel);
   const windowOpen =
     greenActive || channel === "inbox" || canSendFreeForm(selected?.customerWindowExpiresAt as string | null);
+
+  const historyPhone = String(lead?.phone || selected?.phone || selected?.externalUserId || "").replace(/\D/g, "");
+
+  function loadPhoneHistory() {
+    const id = String(selected?.id || "");
+    if (!id || loadedHistory.current === id) return;
+    loadedHistory.current = id;
+    start(async () => {
+      try {
+        const result = await importConversationHistoryAction(id);
+        setNotice(
+          result.imported > 0
+            ? result.seen >= 100
+              ? "נטענו 100 ההודעות האחרונות מהטלפון"
+              : "היסטוריית הוואטסאפ נטענה לשיחה"
+            : "אין הודעות חדשות מהטלפון",
+        );
+        if (result.imported > 0) router.refresh();
+      } catch (error) {
+        loadedHistory.current = "";
+        setNotice(error instanceof Error ? error.message : "טעינת ההיסטוריה נכשלה");
+      }
+    });
+  }
+
+  useEffect(() => {
+    const node = threadRef.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [selected?.id, messages.length]);
 
   function openConversation(id: string) {
     setSelectedId(id);
@@ -218,7 +249,7 @@ export function UnifiedInbox({
           </div>
         </aside>
 
-        <section className={`${pane === "chat" ? "flex" : "hidden"} min-h-[70vh] flex-col lg:flex`}>
+        <section className={`${pane === "chat" ? "flex" : "hidden"} h-[75vh] min-h-0 flex-col lg:flex`}>
           {selected ? (
             <>
               <div className="flex items-center justify-between border-b border-line px-4 py-3">
@@ -228,17 +259,19 @@ export function UnifiedInbox({
                     {channel === "instagram" ? "Instagram" : channel === "whatsapp" ? "WhatsApp" : "תיבה פנימית"} · {STATUS_LABEL[String(selected.status ?? "new")] || "חדש"}
                   </div>
                 </div>
-                <span className={`text-xs ${windowOpen ? "text-emerald-300" : "text-amber-200"}`}>
-                  {windowOpen ? "חלון מענה פתוח" : "חלון המענה סגור"}
-                </span>
+                <div className="flex items-center gap-3">
+                  {greenActive && channel !== "instagram" && historyPhone.length >= 10 && (
+                    <button type="button" className="text-xs text-cyan-2" onClick={loadPhoneHistory}>
+                      טען מהטלפון
+                    </button>
+                  )}
+                  <span className={`text-xs ${windowOpen ? "text-emerald-300" : "text-amber-200"}`}>
+                    {windowOpen ? "חלון מענה פתוח" : "חלון המענה סגור"}
+                  </span>
+                </div>
               </div>
-              <div className="flex-1 space-y-3 overflow-y-auto bg-[radial-gradient(circle_at_top,rgba(34,211,238,0.05),transparent_40%)] p-4">
-                {messages.length === 0 && <p className="text-center text-sm text-muted">אין הודעות בשיחה</p>}
-                {messages.length > shown && (
-                  <button type="button" className="mx-auto block text-xs text-cyan-2" onClick={() => setShown((count) => count + 40)}>
-                    הודעות קודמות
-                  </button>
-                )}
+              <div ref={threadRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[radial-gradient(circle_at_top,rgba(34,211,238,0.05),transparent_40%)] p-4">
+                {messages.length === 0 && <p className="text-center text-sm text-muted">אין הודעות בשיחה. אם זו שיחת וואטסאפ, ההיסטוריה נטענת מהטלפון.</p>}
                 {visibleMessages.map((message) => {
                   const outbound = message.direction === "outbound";
                   const mediaUrl = String(message.mediaUrl || "");

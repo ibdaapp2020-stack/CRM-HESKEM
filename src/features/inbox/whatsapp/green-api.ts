@@ -36,8 +36,35 @@ export class UncertainDeliveryError extends Error {
   }
 }
 
+export class GreenRateLimitError extends Error {
+  constructor() {
+    super("GREEN API הגיע למגבלת בקשות. מוצג החיבור האחרון שנשמר.");
+    this.name = "GreenRateLimitError";
+  }
+}
+
+const READ_METHODS = new Set(["getStateInstance", "getSettings", "getWaSettings", "getChats", "getContacts"]);
+const readCache = new Map<string, { at: number; data: Record<string, unknown> }>();
+const readInflight = new Map<string, Promise<Record<string, unknown>>>();
+
 async function greenCall(method: string, body?: unknown, timeoutMs = 20000) {
   if (!greenConfigured()) throw new Error("פרטי GREEN API חסרים בשרת");
+  const cacheKey = `${method}:${body === undefined ? "" : JSON.stringify(body)}`;
+  if (READ_METHODS.has(method)) {
+    const hit = readCache.get(cacheKey);
+    if (hit && Date.now() - hit.at < 60_000) return hit.data;
+    const pending = readInflight.get(cacheKey);
+    if (pending) return pending;
+  }
+  const request = requestGreen(method, body, timeoutMs, cacheKey);
+  if (READ_METHODS.has(method)) {
+    readInflight.set(cacheKey, request);
+    void request.finally(() => readInflight.delete(cacheKey));
+  }
+  return request;
+}
+
+async function requestGreen(method: string, body: unknown, timeoutMs: number, cacheKey: string) {
   let response: Response;
   try {
     response = await fetch(endpoint(method), {
@@ -54,9 +81,15 @@ async function greenCall(method: string, body?: unknown, timeoutMs = 20000) {
     throw new Error("GREEN API לא זמין");
   }
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (response.status === 429) {
+    const stale = readCache.get(cacheKey);
+    if (READ_METHODS.has(method) && stale) return stale.data;
+    throw new GreenRateLimitError();
+  }
   if (!response.ok) {
     throw new Error(String(data.message || `GREEN API ${response.status}`).slice(0, 180));
   }
+  if (READ_METHODS.has(method)) readCache.set(cacheKey, { at: Date.now(), data });
   return data;
 }
 

@@ -12,11 +12,15 @@ import { formatDateTime } from "@/lib/utils";
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ stage?: string; q?: string }>;
+  searchParams: Promise<{ stage?: string; q?: string; page?: string }>;
 }) {
-  const { stage, q } = await searchParams;
+  const { stage, q, page } = await searchParams;
   const { locale, t } = await getT();
   const leads = await searchLeads(stage, q);
+  const pageSize = 40;
+  const pageNumber = Math.max(1, Number(page) || 1);
+  const pageCount = Math.max(1, Math.ceil(leads.length / pageSize));
+  const visibleLeads = leads.slice((pageNumber - 1) * pageSize, pageNumber * pageSize);
   const counts = await countLeadsByStage();
   const countMap = Object.fromEntries(counts.map((c) => [c.stage, c._count._all]));
   const stageLabel = (s: string) => STAGE_I18N[locale][s] ?? s;
@@ -71,7 +75,7 @@ export default async function LeadsPage({
             </tr>
           </thead>
           <tbody>
-            {leads.map((lead) => (
+            {visibleLeads.map((lead) => (
               <tr key={lead.id} className="border-b border-line/50 hover:bg-navy-3/40">
                 <td className="px-4 py-3">
                   <Link href={`/office/leads/${lead.id}`} className="font-medium text-cyan-2 hover:underline">
@@ -106,6 +110,17 @@ export default async function LeadsPage({
           </tbody>
         </table>
       </Card>
+      <div className="flex items-center justify-between text-sm text-muted">
+        <span>{leads.length} רשומות · עמוד {pageNumber} מתוך {pageCount}</span>
+        <div className="flex gap-2">
+          {pageNumber > 1 && (
+            <Link href={`/office/leads?page=${pageNumber - 1}${stage ? `&stage=${stage}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`}>הקודם</Link>
+          )}
+          {pageNumber < pageCount && (
+            <Link href={`/office/leads?page=${pageNumber + 1}${stage ? `&stage=${stage}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`}>הבא</Link>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

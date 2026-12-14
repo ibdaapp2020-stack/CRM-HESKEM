@@ -31,8 +31,16 @@ export default async function RootLayout({
     <html
       lang={locale}
       dir={dir}
+      data-theme="dark"
       className={`${heebo.variable} ${cairo.variable} h-full`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: "try{var t=localStorage.getItem('ibda_theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t;}catch(e){}",
+          }}
+        />
+      </head>
       <body className={`min-h-full font-sans antialiased ${locale === "ar" ? "font-[var(--font-cairo)]" : ""}`}>
         {children}
       </body>

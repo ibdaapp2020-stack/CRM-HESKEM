@@ -1,12 +1,13 @@
 import { BrandMark, BrandTitle } from "@/components/shared/brand";
 import { LanguageSwitcher } from "@/components/shared/language-switcher";
-import { Button, Card, Field, Input } from "@/components/ui";
+import { Card } from "@/components/ui";
+import { LoginForm } from "@/features/auth/login-form";
 import { getT } from "@/lib/locale";
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; next?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; reset?: string }>;
 }) {
   const params = await searchParams;
   const { locale, t } = await getT();
@@ -27,6 +28,15 @@ export default async function LoginPage({
               ? "دخول للمكتب أو بوابة العميل."
               : "כניסה למשרד או לפורטל הלקוח לפי סוג המשתמש."}
         </p>
+        {params.reset === "sent" && (
+          <div className="mb-4 rounded-xl border border-emerald-400/40 px-3 py-2 text-sm">
+            {locale === "en"
+              ? "If this email exists, a reset link was sent."
+              : locale === "ar"
+                ? "إذا كان البريد موجوداً أُرسل رابط الاستعادة."
+                : "אם החשבון קיים, נשלח קישור לשחזור הסיסמה."}
+          </div>
+        )}
         {params.error && (
           <div className="mb-4 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-100">
             {params.error === "server"
@@ -42,18 +52,18 @@ export default async function LoginPage({
                   : "אימייל או סיסמה שגויים"}
           </div>
         )}
-        <form action="/api/login" method="post" className="space-y-4">
-          <input type="hidden" name="next" value={params.next ?? ""} />
-          <Field label={locale === "en" ? "Email" : locale === "ar" ? "البريد" : "אימייל"}>
-            <Input name="email" type="email" required />
-          </Field>
-          <Field label={t("password")}>
-            <Input name="password" type="password" required />
-          </Field>
-          <Button type="submit" className="w-full">
-            {t("login")}
-          </Button>
-        </form>
+        <LoginForm
+          next={params.next ?? ""}
+          labels={{
+            email: locale === "en" ? "Email" : locale === "ar" ? "البريد" : "אימייל",
+            password: t("password"),
+            submit: t("login"),
+            remember: locale === "en" ? "Remember me" : locale === "ar" ? "تذكرني" : "זכור אותי",
+            forgot: locale === "en" ? "Forgot password" : locale === "ar" ? "نسيت كلمة المرور" : "שכחתי סיסמה",
+            show: locale === "en" ? "Show" : locale === "ar" ? "إظهار" : "הצג",
+            hide: locale === "en" ? "Hide" : locale === "ar" ? "إخفاء" : "הסתר",
+          }}
+        />
       </Card>
     </div>
   );
