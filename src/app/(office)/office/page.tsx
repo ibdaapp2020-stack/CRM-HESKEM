@@ -63,7 +63,10 @@ export default async function OfficeDashboardPage() {
       <div>
         <h1 className="text-2xl font-bold">דשבורד משרד</h1>
         <p className="text-sm text-muted">
-          סינון לידים, חתימות, תשלומים והקמות — במבט אחד.
+          סינון לידים, חתימות, תשלומים והקמות — במבט אחד.{" "}
+          <Link href="/office/health" className="text-cyan-2 hover:underline">
+            בדיקת תקינות
+          </Link>
         </p>
       </div>
       {(!isAdminConfigured() || loadError) && (

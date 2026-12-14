@@ -96,6 +96,20 @@ export async function greenAccountProfile() {
   }
 }
 
+export async function greenWebhookStatus() {
+  const settings = await greenCall("getSettings");
+  const flag = (key: string) => textOf(settings[key]) === "yes";
+  return {
+    webhookUrl: textOf(settings.webhookUrl),
+    incoming: flag("incomingWebhook"),
+    outgoing: flag("outgoingWebhook"),
+    outgoingMessage: flag("outgoingMessageWebhook"),
+    outgoingAPI: flag("outgoingAPIMessageWebhook"),
+    state: flag("stateWebhook"),
+    hasToken: Boolean(textOf(settings.webhookUrlToken)),
+  };
+}
+
 export async function ensureGreenWebhook() {
   const url = greenWebhookUrl();
   const current = await greenCall("getSettings");

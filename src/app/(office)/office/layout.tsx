@@ -20,6 +20,7 @@ export default async function OfficeLayout({
         documents: t("documents"),
         templates: t("templates"),
         projects: t("projects"),
+        health: t("health"),
         settings: t("settings"),
       }}
     >

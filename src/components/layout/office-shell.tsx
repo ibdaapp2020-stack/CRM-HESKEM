@@ -7,6 +7,7 @@ import {
   Users,
   Library,
   Settings,
+  Activity,
 } from "lucide-react";
 import { BrandMark, BrandTitle } from "@/components/shared/brand";
 import { LogoutButton } from "@/components/shared/logout-button";
@@ -32,6 +33,7 @@ export function OfficeShell({
     { href: "/office/documents", label: labels.documents, icon: FileSignature },
     { href: "/office/templates", label: labels.templates, icon: Library },
     { href: "/office/projects", label: labels.projects, icon: FolderKanban },
+    { href: "/office/health", label: labels.health, icon: Activity },
     { href: "/office/settings", label: labels.settings, icon: Settings },
   ];
 
