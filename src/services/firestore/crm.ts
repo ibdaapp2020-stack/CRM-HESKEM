@@ -827,6 +827,26 @@ export async function upsertSetting(key: string, value: string) {
   return { key, value };
 }
 
+export async function createWhatsAppCampaign(data: Row) {
+  const id = nanoid();
+  const row = clean({ status: "draft", createdAt: new Date(), ...data });
+  await setDoc(`whatsappCampaigns/${id}`, row);
+  return { id, ...row };
+}
+
+export async function listWhatsAppCampaigns() {
+  return (await col("whatsappCampaigns")).sort(byDate("createdAt"));
+}
+
+export async function updateWhatsAppCampaign(id: string, data: Row) {
+  const current = await getDoc(`whatsappCampaigns/${id}`);
+  if (!current) throw new Error("קמפיין לא נמצא");
+  const next = { ...current, ...clean(data) };
+  delete next.id;
+  await setDoc(`whatsappCampaigns/${id}`, next);
+  return { id, ...next };
+}
+
 export async function createScheduledMessage(data: Row) {
   const id = nanoid();
   const row = clean({ status: "scheduled", createdAt: new Date(), ...data });

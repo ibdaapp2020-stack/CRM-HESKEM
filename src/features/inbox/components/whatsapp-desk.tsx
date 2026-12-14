@@ -4,11 +4,14 @@ import { useState } from "react";
 import { Button, Card, Field, Input, Textarea } from "@/components/ui";
 import { AUTOMATIONS, STARTER_TEMPLATES } from "@/features/inbox/whatsapp/catalog";
 import {
+  cancelCampaignAction,
   cancelScheduledWhatsAppAction,
   createScheduledWhatsAppAction,
+  duplicateScheduledWhatsAppAction,
   runDueWhatsAppAction,
   importWhatsAppContactsAction,
   saveStarterTemplateAction,
+  scheduleOptInCampaignAction,
   syncWhatsAppHistoryAction,
   toggleAutomationAction,
   whatsAppHealthAction,
@@ -18,6 +21,8 @@ import { sendWhatsAppBatchAction } from "@/features/inbox/whatsapp/green-test-ac
 
 type Lead = { id: string; name: string; phone: string; optIn: boolean; stage: string };
 type Scheduled = { id: string; phone: string; body: string; status: string; runAt: string };
+type Campaign = { id: string; name: string; status: string; recipientCount: number };
+type Day = { day: string; sent: number; received: number };
 type Check = { name: string; state: string; detail: string };
 
 const SECTIONS = [
@@ -46,6 +51,8 @@ export function WhatsAppDesk({
   lastError,
   lastWebhook,
   connected,
+  campaigns = [],
+  days = [],
 }: {
   children: React.ReactNode;
   leads: Lead[];
@@ -58,6 +65,8 @@ export function WhatsAppDesk({
   lastError: string;
   lastWebhook: string;
   connected: boolean;
+  campaigns?: Campaign[];
+  days?: Day[];
 }) {
   const [section, setSection] = useState<(typeof SECTIONS)[number][0]>("chats");
   const [notice, setNotice] = useState("");
@@ -91,6 +100,16 @@ export function WhatsAppDesk({
           <Card className="col-span-2 p-4 text-sm text-muted lg:col-span-4">
             {connected ? "GREEN API מורשה בשרת הזה." : "GREEN API לא מוגדר בשרת הזה, ולכן אי אפשר לשלוח."}
             {lastWebhook ? ` Webhook אחרון: ${lastWebhook}` : " עדיין אין Webhook שמור."}
+            {days.every((day) => day.sent + day.received === 0) && <p className="mt-2">אין פעילות שמורה בשבעת הימים האחרונים.</p>}
+            <div className="mt-3 space-y-1">
+              {days.map((day) => (
+                <div key={day.day} className="flex items-center gap-2 text-xs">
+                  <span className="w-12">{day.day}</span>
+                  <span className="h-2 rounded bg-cyan" style={{ width: `${Math.min(160, day.sent * 12)}px` }} />
+                  <span>{day.sent} נשלחו · {day.received} התקבלו</span>
+                </div>
+              ))}
+            </div>
           </Card>
         </div>
       )}
@@ -152,9 +171,14 @@ export function WhatsAppDesk({
                 setNotice("הקמפיין לא נשלח. צריך לאשר את השליחה.");
                 return;
               }
-              data.set("mode", "optin");
-              data.set("clientRequestId", crypto.randomUUID());
               try {
+                if (String(data.get("runAt") || "")) {
+                  const saved = await scheduleOptInCampaignAction(data);
+                  setNotice(`נשמרו ${saved.count} הודעות לתזמון. הן לא נשלחו עכשיו.`);
+                  return;
+                }
+                data.set("mode", "optin");
+                data.set("clientRequestId", crypto.randomUUID());
                 const result = await sendWhatsAppBatchAction(data);
                 setNotice(result.message);
               } catch (error) {
@@ -162,10 +186,23 @@ export function WhatsAppDesk({
               }
             }}
           >
+            <Field label="שם הקמפיין"><Input name="name" required /></Field>
             <Textarea name="body" rows={4} required placeholder="תוכן ההודעה" />
-            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" /> אני מאשר שליחה לרשימה המאושרת</label>
-            <Button type="submit">שליחת קמפיין</Button>
+            <Field label="תזמון במקום שליחה מיידית"><Input name="runAt" type="datetime-local" /></Field>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confirm" value="yes" /> אני מאשר שליחה רק לנמענים שאישרו</label>
+            <Button type="submit">שמירה או שליחה</Button>
           </form>
+          {campaigns.map((item) => (
+            <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span>{item.name} · {item.status} · {item.recipientCount}</span>
+              {item.status === "scheduled" && (
+                <form action={cancelCampaignAction}>
+                  <input type="hidden" name="id" value={item.id} />
+                  <Button type="submit" variant="ghost">בטל הודעות שטרם נשלחו</Button>
+                </form>
+              )}
+            </div>
+          ))}
         </Card>
       )}
       {section === "templates" && (
@@ -208,10 +245,16 @@ export function WhatsAppDesk({
             <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span>{item.phone} · {item.status} · {item.runAt}</span>
               {item.status === "scheduled" && (
-                <form action={cancelScheduledWhatsAppAction}>
-                  <input type="hidden" name="id" value={item.id} />
-                  <Button type="submit" variant="ghost">ביטול</Button>
-                </form>
+                <div className="flex gap-2">
+                  <form action={duplicateScheduledWhatsAppAction}>
+                    <input type="hidden" name="id" value={item.id} />
+                    <Button type="submit" variant="ghost">שכפול</Button>
+                  </form>
+                  <form action={cancelScheduledWhatsAppAction}>
+                    <input type="hidden" name="id" value={item.id} />
+                    <Button type="submit" variant="ghost">ביטול</Button>
+                  </form>
+                </div>
               )}
             </div>
           ))}
@@ -272,9 +315,26 @@ export function WhatsAppDesk({
             // eslint-disable-next-line @next/next/no-img-element
             <img src={qr} alt="QR" className="h-48 w-48" />
           )}
+          {checks.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                const blob = new Blob([JSON.stringify({ checks }, null, 2)], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = "whatsapp-diagnosis.json";
+                link.click();
+                URL.revokeObjectURL(url);
+              }}
+            >
+              הורדת דוח אבחון
+            </Button>
+          )}
           {checks.map((check) => (
             <div key={check.name} className="text-sm">
-              <span className="font-medium">{check.name}</span> · {check.state} · {check.detail}
+              <span className="font-medium">{check.name}</span> · {check.state === "ok" ? "תקין" : check.state === "bad" ? "לא תקין" : "דורש פעולה חיצונית"} · {check.detail}
             </div>
           ))}
         </Card>

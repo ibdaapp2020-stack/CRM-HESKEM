@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MessageCircle } from "lucide-react";
@@ -12,6 +12,7 @@ import {
   passThreadAction,
   refreshWhatsAppStatusAction,
   retryMessageAction,
+  forwardWhatsAppMessageAction,
   sendConversationFileAction,
   sendMessageAction,
   updateConversationDeskAction,
@@ -101,6 +102,11 @@ export function UnifiedInbox({
   const [selectedId, setSelectedId] = useState(initialId || String(conversations[0]?.id || ""));
   const [notice, setNotice] = useState("");
   const [replyTo, setReplyTo] = useState("");
+  const [forwardId, setForwardId] = useState("");
+  const [shown, setShown] = useState(40);
+  const [clip, setClip] = useState<File | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const [recording, setRecording] = useState(false);
   const [sending, setSending] = useState(false);
 
   const visible = useMemo(() => {
@@ -125,6 +131,7 @@ export function UnifiedInbox({
   const selected = conversations.find((conversation) => conversation.id === selectedId) ?? visible[0];
   const lead = (selected?.lead ?? null) as Row | null;
   const messages = Array.isArray(selected?.messages) ? (selected.messages as Row[]) : [];
+  const visibleMessages = messages.slice(-shown);
   const selectedNotes = notes.filter((note) => note.conversationId === selected?.id);
   const selectedDocs = documents.filter((document) => document.leadId && document.leadId === lead?.id);
   const project = projects.find((item) => item.leadId && item.leadId === lead?.id);
@@ -227,7 +234,12 @@ export function UnifiedInbox({
               </div>
               <div className="flex-1 space-y-3 overflow-y-auto bg-[radial-gradient(circle_at_top,rgba(34,211,238,0.05),transparent_40%)] p-4">
                 {messages.length === 0 && <p className="text-center text-sm text-muted">אין הודעות בשיחה</p>}
-                {messages.map((message) => {
+                {messages.length > shown && (
+                  <button type="button" className="mx-auto block text-xs text-cyan-2" onClick={() => setShown((count) => count + 40)}>
+                    הודעות קודמות
+                  </button>
+                )}
+                {visibleMessages.map((message) => {
                   const outbound = message.direction === "outbound";
                   const mediaUrl = String(message.mediaUrl || "");
                   const mediaId = String(message.mediaId || "");
@@ -254,6 +266,9 @@ export function UnifiedInbox({
                           <div className="mt-1 flex gap-3">
                             <button type="button" className="text-[10px] text-cyan-2" onClick={() => setReplyTo(String(message.externalId))}>
                               הגב
+                            </button>
+                            <button type="button" className="text-[10px] text-cyan-2" onClick={() => setForwardId(String(message.externalId))}>
+                              העבר
                             </button>
                             {outbound && (
                               <form action={refreshWhatsAppStatusAction}>
@@ -295,9 +310,11 @@ export function UnifiedInbox({
                   setSending(true);
                   try {
                     const file = data.get("file");
-                    if (file instanceof File && file.size > 0 && channel === "whatsapp") {
+                    const chosen = file instanceof File && file.size > 0 ? file : clip;
+                    if (chosen && chosen.size > 0 && channel === "whatsapp") {
                       const phone = String(lead?.phone || selected.phone || selected.externalUserId || "");
                       data.set("phone", phone);
+                      data.set("file", chosen);
                       const result = await sendConversationFileAction(data);
                       setNotice(result.externalId ? `הספק קיבל את הקובץ: ${result.externalId}` : "הקובץ לא נשלח");
                     } else {
@@ -311,6 +328,7 @@ export function UnifiedInbox({
                       );
                     }
                     setReplyTo("");
+                    setClip(null);
                     router.refresh();
                   } catch (error) {
                     setNotice(error instanceof Error ? error.message : "השליחה נכשלה");
@@ -322,6 +340,34 @@ export function UnifiedInbox({
                 <input type="hidden" name="conversationId" value={String(selected.id)} />
                 <input type="hidden" name="clientRequestId" defaultValue="" />
                 {replyTo && <p className="text-xs text-cyan-2">תגובה להודעה {replyTo}</p>}
+                {forwardId && channel === "whatsapp" && (
+                  <div className="flex gap-2">
+                    <Input name="forwardPhone" placeholder="מספר להעברה" />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={async (click) => {
+                        const form = click.currentTarget.form;
+                        const phone = form ? String(new FormData(form).get("forwardPhone") || "") : "";
+                        const fromPhone = String(lead?.phone || selected.phone || "");
+                        const data = new FormData();
+                        data.set("fromPhone", fromPhone);
+                        data.set("toPhone", phone);
+                        data.set("externalId", forwardId);
+                        try {
+                          const result = await forwardWhatsAppMessageAction(data);
+                          setNotice(result.externalId ? `הספק קיבל את ההעברה: ${result.externalId}` : "ההעברה לא בוצעה");
+                          setForwardId("");
+                          router.refresh();
+                        } catch (error) {
+                          setNotice(error instanceof Error ? error.message : "ההעברה נכשלה");
+                        }
+                      }}
+                    >
+                      העבר
+                    </Button>
+                  </div>
+                )}
                 {notice && <p className="text-xs text-muted">{notice}</p>}
                 <div className="flex flex-wrap gap-2">
                   {templates.map((template) => (
@@ -340,7 +386,44 @@ export function UnifiedInbox({
                   <Input name="metaTemplate" placeholder="שם תבנית מאושרת ב-Meta" />
                 )}
                 <Textarea name="body" rows={3} placeholder={windowOpen ? "כתבו הודעה ללקוח" : "מחוץ לחלון המענה"} />
-                {channel === "whatsapp" && <Input name="file" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx" />}
+                {channel === "whatsapp" && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input name="file" type="file" accept="image/*,video/*,audio/*,.pdf,.doc,.docx" />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={async () => {
+                        if (!navigator.mediaDevices?.getUserMedia) {
+                          setNotice("הדפדפן לא מאפשר הקלטה");
+                          return;
+                        }
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        const rec = new MediaRecorder(stream);
+                        const chunks: Blob[] = [];
+                        rec.ondataavailable = (item) => {
+                          if (item.data.size) chunks.push(item.data);
+                        };
+                        rec.onstop = () => {
+                          stream.getTracks().forEach((track) => track.stop());
+                          const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+                          setClip(new File([blob], "voice.webm", { type: blob.type || "audio/webm" }));
+                          setRecording(false);
+                        };
+                        recorder.current = rec;
+                        rec.start();
+                        setRecording(true);
+                      }}
+                    >
+                      הקלטה
+                    </Button>
+                    {recording && (
+                      <Button type="button" variant="ghost" onClick={() => recorder.current?.stop()}>
+                        עצור
+                      </Button>
+                    )}
+                    {clip && <span className="text-xs text-muted">הקלטה מוכנה לשליחה</span>}
+                  </div>
+                )}
                 <Button type="submit" disabled={sending}>
                   שליחה
                 </Button>

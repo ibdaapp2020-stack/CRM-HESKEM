@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button, Field, Input, Textarea } from "@/components/ui";
+import { createScheduledWhatsAppAction } from "@/features/inbox/whatsapp/desk-actions";
 import { removeWhatsAppOptInAction, sendWhatsAppBatchAction } from "@/features/inbox/whatsapp/green-test-action";
 
 type Person = { id: string; name: string; phone: string; optIn: boolean };
@@ -27,9 +28,18 @@ export function NewWhatsAppMessage({ leads, initialPhone = "" }: { leads: Person
             const data = new FormData(event.currentTarget);
             data.set("mode", mode);
             data.set("clientRequestId", crypto.randomUUID());
+            if (mode === "optin" && data.get("confirm") !== "yes") {
+              setResult("הרשימה לא נשלחה. צריך לאשר שליחה לנמענים שאישרו.");
+              return;
+            }
             setPending(true);
             setResult("");
             try {
+              if (mode === "phone" && String(data.get("runAt") || "")) {
+                await createScheduledWhatsAppAction(data);
+                setResult("ההודעה נשמרה לתזמון ולא נשלחה עכשיו.");
+                return;
+              }
               const sent = await sendWhatsAppBatchAction(data);
               setResult(sent.message);
             } catch (error) {
@@ -80,6 +90,8 @@ export function NewWhatsAppMessage({ leads, initialPhone = "" }: { leads: Person
           <Textarea name="body" rows={3} required placeholder="עברית, ערבית או English" />
           <Input name="fileUrl" type="url" placeholder="https://…/file.pdf (לא חובה)" />
           <Input name="fileName" placeholder="שם הקובץ" />
+          {mode === "phone" && <Field label="תזמון, לא חובה"><Input name="runAt" type="datetime-local" /></Field>}
+          {mode === "optin" && <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="confirm" value="yes" /> אני מאשר שליחה לרשימה</label>}
           <Button type="submit" disabled={pending}>
             {pending ? "שולח…" : "שליחה"}
           </Button>

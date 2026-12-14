@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AUTOMATIONS } from "../src/features/inbox/whatsapp/catalog";
 import { mapGreenStatus, parseGreenWebhook } from "../src/features/inbox/whatsapp/events";
+import { forwardedMessageId } from "../src/features/inbox/whatsapp/green-api";
 import { jerusalemDateTime } from "../src/features/inbox/whatsapp/time";
 
 test("GREEN status values map to stored delivery states", () => {
@@ -44,6 +45,12 @@ test("a scheduled wall time is stored as Jerusalem time", () => {
   const date = jerusalemDateTime("2026-07-15T09:30");
   const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", hourCycle: "h23" }).format(date);
   assert.equal(hour, "09");
+});
+
+test("a forwarded GREEN response needs a provider id", () => {
+  assert.equal(forwardedMessageId({ messages: ["BAE123"] }), "BAE123");
+  assert.equal(forwardedMessageId({ messages: [{ idMessage: "BAE456" }] }), "BAE456");
+  assert.equal(forwardedMessageId({}), "");
 });
 
 test("new automations stay off until a setting enables them", () => {

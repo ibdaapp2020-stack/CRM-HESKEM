@@ -13,11 +13,13 @@ import type { MetaEvent } from "@/features/inbox/meta/parse";
 import {
   createLead,
   createScheduledMessage,
+  createWhatsAppCampaign,
   findLeadByPhoneTail,
   findMessageByExternalId,
   getSetting,
   listLeads,
   listScheduledMessages,
+  updateWhatsAppCampaign,
   saveMessageTemplate,
   updateScheduledMessage,
   upsertSetting,
@@ -56,6 +58,22 @@ export async function whatsAppHealthAction() {
       detail: error instanceof Error ? error.message : "הבדיקה נכשלה",
     });
   }
+  const instance = process.env.GREEN_API_INSTANCE_ID?.trim() || "";
+  checks.push({
+    name: "מזהה מופע",
+    state: instance ? "ok" : "bad",
+    detail: instance ? `מוסתר, מסתיים ב-${instance.slice(-4)}` : "חסר מזהה מופע",
+  });
+  checks.push({
+    name: "אחסון קבצים",
+    state: "external",
+    detail: "קבצים נשלחים ישירות ל-GREEN API ולא נשמרים בשרת",
+  });
+  checks.push({
+    name: "תור הודעות",
+    state: isAdminConfigured() ? "ok" : "bad",
+    detail: isAdminConfigured() ? "התור נשמר ב-Firestore" : "בלי Firebase Admin אי אפשר לשמור תור",
+  });
   checks.push({
     name: "תזמון",
     state: process.env.CRON_SECRET ? "ok" : "external",
@@ -98,6 +116,67 @@ export async function cancelScheduledWhatsAppAction(formData: FormData) {
   await requireStaff();
   const id = String(formData.get("id") || "");
   await updateScheduledMessage(id, { status: "cancelled" });
+  revalidatePath("/office/inbox");
+}
+
+export async function duplicateScheduledWhatsAppAction(formData: FormData) {
+  await requireStaff();
+  const id = String(formData.get("id") || "");
+  const item = (await listScheduledMessages()).find((row) => row.id === id);
+  if (!item) throw new Error("הודעה מתוזמנת לא נמצאה");
+  await createScheduledMessage({
+    phone: item.phone,
+    body: item.body,
+    runAt: new Date(Date.now() + 60 * 60 * 1000),
+    status: "scheduled",
+  });
+  revalidatePath("/office/inbox");
+}
+
+export async function scheduleOptInCampaignAction(formData: FormData) {
+  await requireStaff();
+  if (String(formData.get("confirm") || "") !== "yes") throw new Error("הקמפיין לא נשמר. חסר אישור.");
+  const name = String(formData.get("name") || "").trim();
+  const body = String(formData.get("body") || "").trim();
+  const when = jerusalemDateTime(String(formData.get("runAt") || ""));
+  if (!name || !body) throw new Error("חסרים שם או תוכן");
+  if (Number.isNaN(when.getTime()) || when.getTime() < Date.now() - 60_000) throw new Error("המועד צריך להיות בעתיד");
+  const recipients = (await listLeads()).filter((lead) => {
+    const tags = String(lead.tags || "");
+    return tags.includes("whatsapp_opt_in") && String(lead.phone || "").replace(/\D/g, "");
+  });
+  if (recipients.length === 0) throw new Error("אין נמענים שאישרו קבלת הודעות");
+  if (recipients.length > 30) throw new Error("אפשר לתזמן עד 30 נמענים בכל פעם");
+  const campaign = await createWhatsAppCampaign({
+    name,
+    body,
+    status: "scheduled",
+    recipientCount: recipients.length,
+    runAt: when,
+  });
+  for (const lead of recipients) {
+    await createScheduledMessage({
+      phone: String(lead.phone),
+      body,
+      runAt: when,
+      status: "scheduled",
+      campaignId: campaign.id,
+    });
+  }
+  revalidatePath("/office/inbox");
+  return { id: String(campaign.id), count: recipients.length };
+}
+
+export async function cancelCampaignAction(formData: FormData) {
+  await requireStaff();
+  const id = String(formData.get("id") || "");
+  const rows = await listScheduledMessages();
+  for (const row of rows) {
+    if (row.campaignId === id && row.status === "scheduled") {
+      await updateScheduledMessage(String(row.id), { status: "cancelled" });
+    }
+  }
+  await updateWhatsAppCampaign(id, { status: "cancelled" });
   revalidatePath("/office/inbox");
 }
 

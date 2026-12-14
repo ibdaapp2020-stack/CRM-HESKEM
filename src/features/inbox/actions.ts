@@ -8,7 +8,7 @@ import { canSendFreeForm } from "@/features/inbox/meta/window";
 import { getWhatsAppProvider } from "@/features/inbox/whatsapp";
 import { mapGreenStatus } from "@/features/inbox/whatsapp/events";
 import { markRead, messageStatus, sendFileUpload } from "@/features/inbox/whatsapp/service";
-import { greenConfigured } from "@/features/inbox/whatsapp/green-api";
+import { forwardGreenMessage, greenConfigured } from "@/features/inbox/whatsapp/green-api";
 import {
   addActivity,
   addInternalNote,
@@ -189,6 +189,17 @@ export async function sendConversationFileAction(formData: FormData) {
   }
   revalidateInbox();
   return { ok: true, externalId: sent.externalId, saved: true };
+}
+
+export async function forwardWhatsAppMessageAction(formData: FormData) {
+  await requireStaff();
+  const fromPhone = String(formData.get("fromPhone") || "");
+  const toPhone = String(formData.get("toPhone") || "");
+  const externalId = String(formData.get("externalId") || "");
+  if (!fromPhone || !toPhone || !externalId) throw new Error("חסרים פרטי ההעברה");
+  const id = await forwardGreenMessage(fromPhone, toPhone, externalId);
+  revalidateInbox();
+  return { externalId: id };
 }
 
 export async function refreshWhatsAppStatusAction(formData: FormData) {

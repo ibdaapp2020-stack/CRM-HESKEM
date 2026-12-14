@@ -14,6 +14,7 @@ import {
   listProjects,
   listScheduledMessages,
   listStaffUsers,
+  listWhatsAppCampaigns,
 } from "@/services/firestore/crm";
 import { getWhatsAppLastError, listInbox } from "@/services/database";
 
@@ -34,7 +35,7 @@ export default async function InboxPage({
   searchParams: Promise<{ c?: string; phone?: string }>;
 }) {
   const { c, phone } = await searchParams;
-  const [[conversations, templates], account, errorRow, notes, documents, projects, staff, assignments, leadRows, scheduledRows, lastWebhook] = await Promise.all([
+  const [[conversations, templates], account, errorRow, notes, documents, projects, staff, assignments, leadRows, scheduledRows, lastWebhook, campaignRows] = await Promise.all([
     listInbox(),
     getStoredWhatsAppAccount(),
     getWhatsAppLastError(),
@@ -46,6 +47,7 @@ export default async function InboxPage({
     listLeads(),
     listScheduledMessages(),
     getSetting("whatsapp_last_webhook"),
+    listWhatsAppCampaigns(),
   ]);
   const automationRows = await Promise.all(AUTOMATIONS.map(async (item) => ({
     id: item.id,
@@ -54,6 +56,17 @@ export default async function InboxPage({
   const today = jerusalemDay(new Date());
   const messages = conversations.flatMap((conversation) => (Array.isArray(conversation.messages) ? conversation.messages : []));
   const todayMessages = messages.filter((message) => jerusalemDay((message as { createdAt?: unknown }).createdAt) === today);
+  const now = new Date();
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(now.getTime() - (6 - index) * 86400000);
+    const key = jerusalemDay(date);
+    const rows = messages.filter((message) => jerusalemDay((message as { createdAt?: unknown }).createdAt) === key);
+    return {
+      day: key.slice(5),
+      sent: rows.filter((message) => String((message as { direction?: string }).direction) === "outbound").length,
+      received: rows.filter((message) => String((message as { direction?: string }).direction) === "inbound").length,
+    };
+  });
   const leads = leadRows.map((lead) => ({
     id: String(lead.id),
     name: String(lead.fullName || ""),
@@ -87,6 +100,13 @@ export default async function InboxPage({
         lastError={String(errorRow?.value || "")}
         lastWebhook={String(lastWebhook?.value || "")}
         connected={greenConfigured() && account.connected}
+        campaigns={campaignRows.map((item) => ({
+          id: String(item.id),
+          name: String(item.name || ""),
+          status: String(item.status || ""),
+          recipientCount: Number(item.recipientCount || 0),
+        }))}
+        days={days}
       >
         <UnifiedInbox
           conversations={conversations}

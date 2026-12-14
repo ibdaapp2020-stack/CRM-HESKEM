@@ -245,6 +245,31 @@ export async function greenDownloadUrl(phone: string, idMessage: string) {
   return textOf(data.downloadUrl);
 }
 
+export function forwardedMessageId(data: Record<string, unknown>) {
+  const messages = data.messages;
+  if (Array.isArray(messages)) {
+    for (const item of messages) {
+      if (typeof item === "string" && item.trim()) return item.trim();
+      if (item && typeof item === "object") {
+        const id = textOf((item as Record<string, unknown>).idMessage);
+        if (id) return id;
+      }
+    }
+  }
+  return textOf(data.idMessage);
+}
+
+export async function forwardGreenMessage(fromPhone: string, toPhone: string, idMessage: string) {
+  const data = await greenCall("forwardMessages", {
+    chatId: toWhatsAppChatId(toPhone),
+    chatIdFrom: toWhatsAppChatId(fromPhone),
+    messages: [idMessage],
+  });
+  const id = forwardedMessageId(data);
+  if (!id) throw new Error("GREEN API לא החזיר מזהה להעברה");
+  return id;
+}
+
 export async function sendGreenFile(phone: string, urlFile: string, fileName: string, caption: string) {
   const data = await greenCall("sendFileByUrl", {
     chatId: toWhatsAppChatId(phone),
